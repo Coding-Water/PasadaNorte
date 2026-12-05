@@ -404,8 +404,9 @@ class _RiderMapBookingScreenState extends State<RiderMapBookingScreen> {
                       : 'https://mt1.google.com/vt/lyrs=m&x={x}&y={y}&z={z}',
                   userAgentPackageName: 'ph.laoag.pasadanorte',
                   tileProvider: ResilientCachedTileProvider.instance,
+                  reset: ResilientCachedTileProvider.resetStream,
                   panBuffer: 0,
-                  evictErrorTileStrategy: EvictErrorTileStrategy.dispose,
+                  evictErrorTileStrategy: EvictErrorTileStrategy.notVisible,
                 ),
                 if (hasDestination && _routePolyline.isNotEmpty)
                   PolylineLayer(

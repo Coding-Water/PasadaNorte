@@ -1973,8 +1973,9 @@ class _DriverActiveTripScreenState extends State<DriverActiveTripScreen>
                   urlTemplate: 'https://mt1.google.com/vt/lyrs=m&x={x}&y={y}&z={z}',
                   userAgentPackageName: 'ph.laoag.pasadanorte',
                   tileProvider: ResilientCachedTileProvider.instance,
+                  reset: ResilientCachedTileProvider.resetStream,
                   panBuffer: 0,
-                  evictErrorTileStrategy: EvictErrorTileStrategy.dispose,
+                  evictErrorTileStrategy: EvictErrorTileStrategy.notVisible,
                 ),
                 // Route Polylines: Traversed Trail Left Behind + Active Ahead Green Route
                 PolylineLayer(

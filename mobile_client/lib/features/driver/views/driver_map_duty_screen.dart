@@ -100,15 +100,20 @@ class _DriverMapDutyScreenState extends State<DriverMapDutyScreen>
           isOnline: false,
         ),
       );
-    } else if (state == AppLifecycleState.resumed && _isOnline) {
-      unawaited(
-        SupabaseService.setDriverDutyStatus(
-          phoneNumber: _driverPhone,
-          isOnline: true,
-          lat: _driverLocation.latitude,
-          lng: _driverLocation.longitude,
-        ),
-      );
+    } else if (state == AppLifecycleState.resumed) {
+      if (ResilientCachedTileProvider.hasPendingTileFailures) {
+        ResilientCachedTileProvider.triggerReload(clearCooldowns: false);
+      }
+      if (_isOnline) {
+        unawaited(
+          SupabaseService.setDriverDutyStatus(
+            phoneNumber: _driverPhone,
+            isOnline: true,
+            lat: _driverLocation.latitude,
+            lng: _driverLocation.longitude,
+          ),
+        );
+      }
     }
   }
 
@@ -180,6 +185,7 @@ class _DriverMapDutyScreenState extends State<DriverMapDutyScreen>
   }
 
   Future<void> _recenterOnRealGps() async {
+    ResilientCachedTileProvider.triggerReload(clearCooldowns: true);
     final pos = await LocationService.getCurrentValidGpsPosition();
     if (!mounted) return;
     if (pos != null &&
@@ -1658,8 +1664,9 @@ class _DriverMapDutyScreenState extends State<DriverMapDutyScreen>
                         : 'https://mt1.google.com/vt/lyrs=m&x={x}&y={y}&z={z}',
                     userAgentPackageName: 'ph.laoag.pasadanorte',
                     tileProvider: ResilientCachedTileProvider.instance,
+                    reset: ResilientCachedTileProvider.resetStream,
                     panBuffer: 0,
-                    evictErrorTileStrategy: EvictErrorTileStrategy.dispose,
+                    evictErrorTileStrategy: EvictErrorTileStrategy.notVisible,
                   ),
                   // Hotspot Demand Circles - ONLY rendered when _showHotspots is true (Default: OFF)
                   if (_showHotspots) ...[

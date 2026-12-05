@@ -1163,8 +1163,9 @@ class _LiveRideTrackingScreenState extends State<LiveRideTrackingScreen>
                       'https://mt1.google.com/vt/lyrs=m&x={x}&y={y}&z={z}',
                   userAgentPackageName: 'ph.laoag.pasadanorte',
                   tileProvider: ResilientCachedTileProvider.instance,
+                  reset: ResilientCachedTileProvider.resetStream,
                   panBuffer: 0,
-                  evictErrorTileStrategy: EvictErrorTileStrategy.dispose,
+                  evictErrorTileStrategy: EvictErrorTileStrategy.notVisible,
                 ),
 
                 // Phase 1 Polylines: Driver heading to pickup
