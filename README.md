@@ -10,8 +10,8 @@
 
 > **PasadaNorte** is an intelligent paratransit dispatch, digital terminal queue (**Digital Pila**), on-device biometric verification, and municipal fare regulation ecosystem developed for **Laoag City, Ilocos Norte**. It connects a **Flutter Mobile Client** (for Commuters and Tricycle Drivers) with a **Flutter Web Command Center** (for Laoag City MINC and TODA Administrators), backed by **Supabase PostgreSQL/PostGIS**, **Deno Edge Functions**, **Android SMS Gateway**, and **GitHub Actions CI/CD**.
 
-- **Live Web Admin Portal:** https://coding-water.github.io/PasadaNorte/
-- **Versioned Production Android APKs:** https://github.com/Coding-Water/PasadaNorte/releases
+- **Live Web Admin Portal (`v1.1.1+3`):** https://coding-water.github.io/PasadaNorte/
+- **Versioned Production Android APKs (`v1.1.2+4`, Flutter `3.47.0`):** https://github.com/Coding-Water/PasadaNorte/releases
 
 ---
 
@@ -21,16 +21,16 @@
 
 | Module / Subsystem | Progress | Status | Key Highlights |
 | :--- | :--- | :--- | :--- |
-| **1. Mobile Onboarding & Phone Uniqueness** | `██████████ 100%` | 🟢 Production Ready | Unique `phone_number` across `users` & `driver_applications`, OTP login for existing accounts, review-locked status screens (`PopScope`), multi-item resubmission tracking |
+| **1. Mobile Onboarding & Phone Uniqueness** | `██████████ 100%` | 🟢 Production Ready | Unique `phone_number` across `users` & `driver_applications`, OTP login wired (temporarily behind `kEnableSmsOtp` pilot toggle in `phone_input_screen.dart`), review-locked status screens (`PopScope`), multi-item resubmission tracking |
 | **2. On-Device 1:1 Face Biometrics & Liveness** | `██████████ 100%` | 🟢 Production Ready | Google ML Kit (`FaceDetectorMode.accurate`) + **MobileFaceNet TFLite (192D)** embeddings, anti-spoofing blink/head-turn liveness, `0.0%` blank-photo detection, R8 keep rules |
 | **3. Android SMS Gateway & Edge Functions** | `██████████ 100%` | 🟢 Production Ready | Live OTP (`send-otp-sms`, `verify-otp-sms`), admin decision notices (`send-sms-notice`), and 60s `lastSeen` gateway health monitor (`sms-gate-status`) |
-| **4. Web Command Center (MINC & TODA)** | `██████████ 100%` | 🟢 Production Ready | Zero mock/demo rows, side-by-side Submitted ID + Live 1:1 Selfie inspection, Trash-only cascading delete, live GitHub Pages deployment |
-| **5. TODA Stations & Digital Pila Queue** | `██████████ 100%` | 🟢 Production Ready | Interactive map pin-picker, per-station geofence/speed/dwell calibration, real-time driver map sync (`toda_terminals`), FIFO queue enforcement |
-| **6. Service Geofence & Two-Tier Fare Matrix** | `██████████ 100%` | 🟢 Production Ready | Hard Ilocos Norte geofence + Ordinance 2023-005 intra-city fares (`<= 8 km`) + inter-municipality tricycle tier (`> 8 km`) + 20% Student/Senior/PWD discounts |
+| **4. Web Command Center (MINC & TODA)** | `██████████ 100%` | 🟢 Production Ready | Zero mock/demo rows, modular `sections/` UI, clean approved cards (redundant checklists hidden), side-by-side 1:1 ID inspection, **RA 10173 72-hour staging ID purge** (`purge_expired_staging_documents()` + inspect guards), live GitHub Pages deployment |
+| **5. TODA Stations, Real GPS & Ride Claims** | `██████████ 100%` | 🟢 Production Ready | Interactive map pin-picker, per-station geofence/speed/dwell calibration, real hardware GPS duty tracking (`set_driver_duty_status`), atomic `claim_ride_request` dispatch with `ride_id`-scoped realtime sync |
+| **6. Service Geofence & Ord. 2023-005 Fare Matrix** | `██████████ 100%` | 🟢 Production Ready | Hard Ilocos Norte geofence + Ordinance 2023-005 intra-city piecewise brackets (1st km: **₱20 Regular / ₱15 Student·Senior·PWD / ₱10 Children 5–12 yrs**; **+₱3/km** 2nd–4th km; **+₱5/km** 5th km+) + inter-municipality tier (`> 8 km`) |
 | **7. Driver Navigation HUD & Emergency SOS** | `██████████ 100%` | 🟢 Production Ready | Hands-free auto-follow camera (RA 10913), dynamic auto-reroute (`> 38m`), real-time `emergency_sos_alerts` telemetry sentinel |
-| **8. 10-Zone Spatial Map & Hourly ML Forecast** | `██████████ 100%` | 🟢 Production Ready | Dual-mode heatmap (`Live 1h` vs `ML Forecast`), configurable `laoag_zones`, hourly GitHub Actions sync (`ml_demand_refresh.yml`), $k \ge 5$ PIA anonymization |
-| **9. CI/CD, Security Hardening & Automated Tests** | `██████████ 100%` | 🟢 Production Ready | 18 Supabase SQL migrations (5 Security Pillars), 3 GitHub Actions workflows, `0` analyzer issues, **55/55** unit & widget tests passing |
-| **10. Zero-Fee OpenStreetMap Geocoding & Routing** | `██████████ 100%` | 🟢 Zero-Fee Active | `flutter_map` (OSM + Satellite), Valhalla/OSRM road routing, curated `laoag_locations` DB (no paid Google Maps API fees) |
+| **8. 10-Zone Spatial Map & Hourly ML Forecast** | `██████████ 100%` | 🟢 Production Ready | Dual-mode heatmap (`Live 1h` vs `ML Forecast`), configurable `laoag_zones`, walk-forward causal ML evaluation & hourly sync (`ml_demand_refresh.yml`), $k \ge 5$ PIA anonymization |
+| **9. CI/CD, Security Hardening & Automated Tests** | `██████████ 100%` | 🟢 Production Ready | 25 Supabase SQL migrations (5 Security Pillars, prototype RLS policies removed), 3 GitHub Actions workflows, `0` analyzer issues, **67/67** mobile + **2/2** web tests passing |
+| **10. Resilient Multi-Provider Maps & Routing** | `██████████ 100%` | 🟢 Production Ready | `ResilientCachedTileProvider` (disk cache, Google `mt0`–`mt3` sharding, Carto Voyager `a`–`d` + OSM/Esri fallbacks, 60s circuit breaker, bounded `HttpClient` abort, auto-reload `resetStream`), Valhalla/OSRM routing, curated `laoag_locations` |
 
 ---
 
@@ -54,7 +54,8 @@
                                                    │
                        ┌───────────────────────────┴────────────────────────────┐
                        │           Supabase Cloud Backend (PostgreSQL)          │
-                       │  • 18 SQL Migrations (5 Security Pillars + Unique Tel) │
+                       │  • 25 SQL Migrations (5 Security Pillars + Unique Tel) │
+                       │  • Atomic Ride Claims & 72h RA 10173 Staging Purge     │
                        │  • 5 Deno Edge Functions:                              │
                        │      send-otp-sms · verify-otp-sms · send-sms-notice   │
                        │      sms-gate-status · purge-expired-biometrics        │
@@ -84,7 +85,7 @@
 ## 🚀 Key Modules & Capabilities
 
 ### 1. Live SMS OTP, Phone Uniqueness & Locked Onboarding
-- **Real SMS OTP Verification (`send-otp-sms` / `verify-otp-sms`):** Dispatches 6-digit OTP codes via Android SMS Gateway (`capcom6/android-sms-gateway`), stored SHA-256 hashed in `sms_otp_codes` with expiry and attempt lockouts. All static/local test bypasses have been removed.
+- **SMS OTP Verification (`send-otp-sms` / `verify-otp-sms`):** Dispatches 6-digit OTP codes via Android SMS Gateway (`capcom6/android-sms-gateway`), stored SHA-256 hashed in `sms_otp_codes` with expiry and attempt lockouts. Temporarily gated by `kEnableSmsOtp = false` in `phone_input_screen.dart` during pilot testing before re-enabling live SMS verification.
 - **Strict Phone Number Uniqueness:** Enforced across both `public.users` and `public.driver_applications` (`20261119_unique_phone_constraints.sql`). Re-registering an existing number prompts the user to log in via OTP and resumes their real account or review status.
 - **Review-Locked Status & Multi-Item Resubmission:** Both `PassengerApplicationStatusScreen` and `DriverApplicationStatusScreen` lock back-navigation (`PopScope(canPop: false)`) while under review and track each flagged item independently (e.g., ID re-upload **and** 1:1 Face Bio Scan redo) so completing one never skips the other.
 
@@ -96,7 +97,8 @@
 
 ### 3. Live-Only Web Admin Command Center (MINC & TODA)
 - **Live Data Only:** Zero hardcoded demo drivers, mock trips, or mock verification queues; hosted continuously on [GitHub Pages](https://coding-water.github.io/PasadaNorte/).
-- **Side-by-Side 1:1 Inspection:** Admin modal renders **Submitted ID** and **Live 1:1 Selfie** side-by-side with exact role labels (**Driver**, **Regular Passenger**, **Student Passenger**, **Senior / PWD Passenger**) and red `0.0% (No Face Detected)` alerts.
+- **Side-by-Side 1:1 Inspection & Approved Card Hygiene:** Admin modal renders **Submitted ID** and **Live 1:1 Selfie** side-by-side with exact role labels (**Driver**, **Regular Passenger**, **Student Passenger**, **Senior / PWD Passenger**) and red `0.0% (No Face Detected)` alerts; already-approved driver/passenger cards hide redundant document checklists unless resubmission or further inspection is required.
+- **RA 10173 72-Hour Staging Document Purge:** `purge_expired_staging_documents()` and Web Admin inspect guards enforce a strict 72-hour staging retention ceiling, automatically blocking expired document inspection and running chunked Supabase Storage removals (`clean_staging_storage`).
 - **SMS-Gate Health Sentinel:** Top-bar status pill polls `sms-gate-status` every 60 seconds using each gateway phone's `lastSeen` heartbeat timestamp (`SMS-Gate Active` vs `SMS-Gate Offline`).
 - **Safe Trash Purge:** Permanent deletion is restricted strictly to **Rejected (Trash)** cards, backed by `minc_admin` `DELETE` RLS policies, `ON DELETE CASCADE` on `biometric_access_logs`, and Storage object cleanup.
 
@@ -108,13 +110,14 @@
 ### 5. Service Area Geofence, Fare Matrix & Hands-Free HUD
 - **Hard Ilocos Norte Geofence:** Blocks pickups/dropoffs outside Ilocos Norte and constrains map navigation with `CameraConstraint.contain`.
 - **Two-Tier Municipal Fare Engine:**
-  - **Intra-City (`<= 8 km`, Laoag City Ord. 2023-005):** $\text{Expected Fare} = \text{Base} + (\text{Distance} - 1.0\text{ km}) \times \text{Rate} - \text{Discounts}$ (with 20% Student / Senior / PWD discounts).
+  - **Intra-City (`<= 8 km`, Laoag City Ord. 2023-005):** Base 1st km fare of **₱20 Regular / ₱15 Student·Senior·PWD / ₱10 Children (5–12 yrs)**, plus **+₱3.00/km** for the 2nd–4th km and **+₱5.00/km** for the 5th km and thereafter.
   - **Inter-Municipality (`> 8 km`):** Dedicated out-of-town tricycle pricing tier across Ilocos Norte municipalities.
+- **Atomic Dispatch & Resilient Maps:** `claim_ride_request` prevents double-booking races with `ride_id`-scoped realtime call/chat/stage channels, while `ResilientCachedTileProvider` provides disk caching, Google `mt0`–`mt3` sharding, Carto Voyager (`a`–`d`) + OSM/Esri fallbacks, 60s host circuit breaking, and automatic `resetStream` tile recovery.
 - **Hands-Free Driver HUD (RA 10913):** Auto-follow camera, dynamic auto-reroute (`> 38m` lateral deviation), dual trip completion (`CONFIRM & RE-ENTER TODA PILA` vs `FINISH TRIP ONLY`), and live SOS distress sentinel.
 
 ### 6. Interactive Laoag 10-Zone Spatial Map & Hourly ML Demand Sync
 - **Dual-Mode Heatmap:** Defaults to **Live (1h)** from `completed_trips` with one-click toggle to **ML Forecast**, plus editable `Z01`–`Z10` zones (`laoag_zones`).
-- **Hourly GitHub Actions Sync:** [`.github/workflows/ml_demand_refresh.yml`](.github/workflows/ml_demand_refresh.yml) runs `ml_forecasting/sync_ml_to_supabase.py` hourly with Open-Meteo weather data to update `zone_demand_forecasts` and `ml_model_metrics` (`MASE`, `RMSE`, `WMAPE %`, `Non-Zero MAPE`).
+- **Hourly GitHub Actions Sync:** [`.github/workflows/ml_demand_refresh.yml`](.github/workflows/ml_demand_refresh.yml) runs `ml_forecasting/sync_ml_to_supabase.py` hourly using Open-Meteo weather data and walk-forward causal model evaluation to update `zone_demand_forecasts` and `ml_model_metrics` (`MASE`, `RMSE`, `WMAPE %`, `Non-Zero MAPE`).
 - **$k \ge 5$ Privacy Impact Assessment (PIA):** Automatically suppresses zone-hours with fewer than 5 requests (RA 10173 / ISO/IEC 25010) and supports `.csv` / `.json` export.
 
 ---
@@ -127,18 +130,22 @@ PasadaNorte/
 │   ├── android/app/proguard-rules.pro# ML Kit & Firebase ComponentRegistrar R8 keep rules
 │   ├── assets/models/                # mobilefacenet.tflite (192D on-device face embeddings)
 │   ├── lib/
-│   │   ├── core/services/            # FaceVerificationService, SupabaseService, LocationService, TodaQueueService, SessionCacheService, SystemNotificationService
+│   │   ├── core/services/            # FaceVerificationService, SupabaseService, LocationService, TodaQueueService, ResilientCachedTileProvider, SessionCacheService, SystemNotificationService
 │   │   ├── features/auth/views/      # PhoneInput, OTP, RoleSelection, UserDetails, IdUpload, FaceScan, DriverChecklist, Driver/Passenger Status
 │   │   ├── features/driver/views/    # DriverMapDutyScreen, DriverActiveTripScreen, TodaQueueScreen
-│   │   └── features/rider/views/     # PassengerServiceHubScreen, RiderMapBookingScreen, LiveRideTrackingScreen
-│   ├── test/                         # 11 test suites (55 unit & widget tests)
+│   │   └── features/rider/views/     # PassengerServiceHubScreen, RiderMapBookingScreen, LiveRideTrackingScreen, DriverVoiceCallScreen
+│   ├── test/                         # 13 test suites (67 unit & widget tests)
 │   └── pubspec.yaml
 ├── web_client/                       # Laoag City MINC & TODA Admin Command Center (Flutter Web)
-│   ├── lib/main.dart                 # Analytics, Laoag FlutterMap, TODA Pila Builder, Driver/Passenger Verification, SOS & SMS-Gate Monitor
+│   ├── lib/
+│   │   ├── main.dart                 # Command Center shell, sidebar navigation, SMS-Gate heartbeat & SOS sentinel
+│   │   ├── sections/                 # 3 modular sections (analytics_ml, applications, operations)
+│   │   └── utils/staging_retention.dart
+│   ├── test/                         # Widget & retention/fare unit tests (2 tests)
 │   └── pubspec.yaml
 ├── supabase/
 │   ├── functions/                    # send-otp-sms, verify-otp-sms, send-sms-notice, sms-gate-status, purge-expired-biometrics, _shared/sms_gate.ts
-│   └── migrations/                   # 18 PostgreSQL/PostGIS & RLS migrations (5 Security Pillars + SMS OTP + Unique Phones + Admin Delete)
+│   └── migrations/                   # 25 PostgreSQL/PostGIS & RLS migrations (5 Security Pillars, Ord. 2023-005, 72h Purge, Atomic Ride Claims)
 ├── ml_forecasting/                   # Hourly Supabase ML sync (sync_ml_to_supabase.py) & zone-hour calibration CSV
 ├── .github/workflows/
 │   ├── build_versioned_apk.yml       # Automated versioned Android APK build & GitHub Releases publisher
@@ -205,7 +212,10 @@ cd web_client && flutter analyze
 # Result: No issues found!
 
 cd mobile_client && flutter test
-# Result: 55/55 tests passed!
+# Result: 67/67 tests passed!
+
+cd web_client && flutter test
+# Result: 2/2 tests passed!
 ```
 
 ---
