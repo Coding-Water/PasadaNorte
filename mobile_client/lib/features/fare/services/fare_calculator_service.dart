@@ -11,9 +11,6 @@ class FareConfig {
   double fifthKmOnwardRate; // 5th km and thereafter rate under City Ordinance No. 2023-005
   double baseDistanceKm;
   double succeedingDiscountRate;
-  bool useProvisionalBracketAddOns; // Oct 2026 SP Provisional ₱3.00 / ₱5.00 succeeding brackets
-  double bracketTier1AddOn; // ₱3.00 for first succeeding bracket (e.g., >1.5 km to 3.0 km)
-  double bracketTier2AddOn; // ₱5.00 for extended succeeding bracket (>3.0 km)
   double ltfrbPlatformShareRatio; // LTFRB MC No. 2025-10 50%-50% platform-operator discount sharing
   double intraCityThresholdKm; // <= 8 km: Laoag City & San Nicolas Metro ordinance rate
   double interMunicipalityKmRate; // > 8 km: Ilocos Norte inter-municipality highway / pakyaw rate
@@ -26,9 +23,6 @@ class FareConfig {
     this.fifthKmOnwardRate = 5.00,
     this.baseDistanceKm = 1.00,
     this.succeedingDiscountRate = 0.00,
-    this.useProvisionalBracketAddOns = false,
-    this.bracketTier1AddOn = 3.00,
-    this.bracketTier2AddOn = 5.00,
     this.ltfrbPlatformShareRatio = 0.00,
     this.intraCityThresholdKm = 8.00,
     this.interMunicipalityKmRate = 15.00,
@@ -43,9 +37,6 @@ class FareConfig {
         'fifth_km_onward_rate': fifthKmOnwardRate,
         'base_distance_km': baseDistanceKm,
         'succeeding_discount_rate': succeedingDiscountRate,
-        'use_provisional_brackets': useProvisionalBracketAddOns,
-        'bracket_tier1_addon': bracketTier1AddOn,
-        'bracket_tier2_addon': bracketTier2AddOn,
         'ltfrb_platform_share_ratio': ltfrbPlatformShareRatio,
         'intra_city_threshold_km': intraCityThresholdKm,
         'inter_municipality_km_rate': interMunicipalityKmRate,
@@ -59,9 +50,6 @@ class FareConfig {
         fifthKmOnwardRate: (json['fifth_km_onward_rate'] as num?)?.toDouble() ?? 5.00,
         baseDistanceKm: (json['base_distance_km'] as num?)?.toDouble() ?? 1.00,
         succeedingDiscountRate: (json['succeeding_discount_rate'] as num?)?.toDouble() ?? 0.00,
-        useProvisionalBracketAddOns: (json['use_provisional_brackets'] as bool?) ?? false,
-        bracketTier1AddOn: (json['bracket_tier1_addon'] as num?)?.toDouble() ?? 3.00,
-        bracketTier2AddOn: (json['bracket_tier2_addon'] as num?)?.toDouble() ?? 5.00,
         ltfrbPlatformShareRatio: (json['ltfrb_platform_share_ratio'] as num?)?.toDouble() ?? 0.00,
         intraCityThresholdKm: (json['intra_city_threshold_km'] as num?)?.toDouble() ?? 8.00,
         interMunicipalityKmRate: (json['inter_municipality_km_rate'] as num?)?.toDouble() ?? 15.00,
@@ -83,7 +71,6 @@ class FareBreakdown {
   final double finalFare;
   final PassengerCategory category;
   final TripType tripType;
-  final bool usedBracketAddOns;
   final bool isInterMunicipality;
 
   FareBreakdown({
@@ -99,7 +86,6 @@ class FareBreakdown {
     required this.finalFare,
     required this.category,
     required this.tripType,
-    this.usedBracketAddOns = false,
     this.isInterMunicipality = false,
   });
 }
@@ -118,7 +104,6 @@ class FareCalculatorService {
     double? fifthKmOnwardRate,
     double? baseDistanceKm,
     double? succeedingDiscountRate,
-    bool? useProvisionalBracketAddOns,
     double? ltfrbPlatformShareRatio,
     String? ordinanceLabel,
     bool syncToCloud = true,
@@ -134,9 +119,6 @@ class FareCalculatorService {
     }
     if (succeedingDiscountRate != null) {
       activeConfig.succeedingDiscountRate = succeedingDiscountRate.clamp(0.0, 1.0);
-    }
-    if (useProvisionalBracketAddOns != null) {
-      activeConfig.useProvisionalBracketAddOns = useProvisionalBracketAddOns;
     }
     if (ltfrbPlatformShareRatio != null) {
       activeConfig.ltfrbPlatformShareRatio = ltfrbPlatformShareRatio.clamp(0.0, 1.0);
@@ -168,38 +150,20 @@ class FareCalculatorService {
     final bool isInterMunicipality = safeDistanceKm > config.intraCityThresholdKm;
 
     if (safeDistanceKm > config.baseDistanceKm) {
-      final double intraCapKm =
-          safeDistanceKm.clamp(config.baseDistanceKm, config.intraCityThresholdKm);
-      final double intraRemainingDist = intraCapKm - config.baseDistanceKm;
       final double extraInterTownDist = isInterMunicipality
           ? (safeDistanceKm - config.intraCityThresholdKm)
           : 0.0;
 
-      if (config.useProvisionalBracketAddOns) {
-        // Optional provisional fixed add-on brackets when toggled
-        if (intraRemainingDist > 0) {
-          if (intraRemainingDist <= 1.5) {
-            succeedingRaw = config.bracketTier1AddOn;
-          } else {
-            final double extraBeyondBracket1 = intraRemainingDist - 1.5;
-            succeedingRaw = config.bracketTier1AddOn +
-                (extraBeyondBracket1 <= 1.5
-                    ? config.bracketTier2AddOn
-                    : config.bracketTier2AddOn + ((extraBeyondBracket1 - 1.5) * config.succeedingKmRate));
-          }
-        }
-      } else {
-        // City Ordinance No. 2023-005 official sticker: +₱3/km (2nd–4th km) & +₱5/km (5th+ km)
-        final double tier1End = config.baseDistanceKm < 4.0 ? 4.0 : config.baseDistanceKm;
-        final double intraEnd = config.intraCityThresholdKm;
-        final double tier1Km =
-            safeDistanceKm.clamp(config.baseDistanceKm, tier1End) - config.baseDistanceKm;
-        final double tier2Km = safeDistanceKm > tier1End
-            ? safeDistanceKm.clamp(tier1End, intraEnd) - tier1End
-            : 0.0;
-        succeedingRaw =
-            (tier1Km * config.succeedingKmRate) + (tier2Km * config.fifthKmOnwardRate);
-      }
+      // City Ordinance No. 2023-005 official sticker: +₱3/km (2nd–4th km) & +₱5/km (5th+ km)
+      final double tier1End = config.baseDistanceKm < 4.0 ? 4.0 : config.baseDistanceKm;
+      final double intraEnd = config.intraCityThresholdKm;
+      final double tier1Km =
+          safeDistanceKm.clamp(config.baseDistanceKm, tier1End) - config.baseDistanceKm;
+      final double tier2Km = safeDistanceKm > tier1End
+          ? safeDistanceKm.clamp(tier1End, intraEnd) - tier1End
+          : 0.0;
+      succeedingRaw =
+          (tier1Km * config.succeedingKmRate) + (tier2Km * config.fifthKmOnwardRate);
 
       if (extraInterTownDist > 0) {
         succeedingRaw += extraInterTownDist * config.interMunicipalityKmRate;
@@ -242,7 +206,6 @@ class FareCalculatorService {
       finalFare: double.parse(finalFare.toStringAsFixed(2)),
       category: category,
       tripType: tripType,
-      usedBracketAddOns: config.useProvisionalBracketAddOns,
       isInterMunicipality: isInterMunicipality,
     );
   }

@@ -5,7 +5,7 @@ import '../../../core/theme/app_theme.dart';
 import 'otp_verification_screen.dart';
 import 'role_selection_screen.dart';
 
-// shortcut: SMS OTP temporarily disabled during real-user testing; set to true to re-enable OtpVerificationScreen
+// shortcut: SMS OTP temporarily disabled during further testing; set to true to re-enable OtpVerificationScreen
 const bool kEnableSmsOtp = false;
 
 class PhoneInputScreen extends StatefulWidget {

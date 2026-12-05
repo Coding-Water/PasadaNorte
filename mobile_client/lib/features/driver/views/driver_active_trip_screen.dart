@@ -34,13 +34,15 @@ class DriverActiveTripScreen extends StatefulWidget {
   final String paymentMethod;
   final bool initialSheetExpanded;
   final LatLng? initialDriverLocation;
+  final String? rideId;
 
   const DriverActiveTripScreen({
     super.key,
     required this.driverName,
+    this.rideId,
     this.driverPhotoUrl = 'https://images.unsplash.com/photo-1507003211169-0a1dd7228f2d?fit=crop&w=150&q=80',
     this.passengerName = 'Maria Clara Santos',
-    this.passengerCategory = 'STUDENT (20% STATUTORY DISCOUNT)',
+    this.passengerCategory = 'STUDENT (FLAT ₱5.00 DISCOUNT)',
     this.pickupPoint = const LocationPoint(
       latitude: 18.194096,
       longitude: 120.595856,
@@ -55,7 +57,7 @@ class DriverActiveTripScreen extends StatefulWidget {
     ),
     this.distanceKm = 1.25,
     this.regularFare = 20.00,
-    this.discountedFare = 16.00,
+    this.discountedFare = 15.00,
     this.paymentMethod = 'CASH TO COLLECT',
     this.initialSheetExpanded = false,
     this.initialDriverLocation,
@@ -145,8 +147,15 @@ class _DriverActiveTripScreenState extends State<DriverActiveTripScreen>
           .toList();
     }
     SupabaseService.getDispatchChannel();
+    bool matchesActiveRide(Map<String, dynamic> payload) {
+      final incoming = (payload['ride_id'] ?? '').toString();
+      return incoming.isEmpty ||
+          widget.rideId == null ||
+          incoming == widget.rideId;
+    }
+
     _chatSub = SupabaseService.onTripChatMessage.listen((msg) {
-      if (!mounted) return;
+      if (!mounted || !matchesActiveRide(msg)) return;
       final sender = (msg['sender'] ?? '').toString();
       final text = (msg['text'] ?? '').toString();
       final time = (msg['time'] ?? 'Now').toString();
@@ -174,7 +183,7 @@ class _DriverActiveTripScreenState extends State<DriverActiveTripScreen>
       }
     });
     _callSignalSub = SupabaseService.onTripCallSignal.listen((signal) {
-      if (!mounted) return;
+      if (!mounted || !matchesActiveRide(signal)) return;
       final callerRole = (signal['caller_role'] ?? '').toString();
       final state = (signal['state'] ?? '').toString();
       if (callerRole == 'passenger' && state == 'ringing' && !_isCallDialogOpen) {
@@ -182,7 +191,7 @@ class _DriverActiveTripScreenState extends State<DriverActiveTripScreen>
       }
     });
     _stageUpdateSub = SupabaseService.onTripStageUpdate.listen((payload) {
-      if (!mounted) return;
+      if (!mounted || !matchesActiveRide(payload)) return;
       final stage = (payload['stage'] ?? '').toString();
       if (stage == 'canceled_by_passenger') {
         _gpsSub?.cancel();
@@ -209,7 +218,7 @@ class _DriverActiveTripScreenState extends State<DriverActiveTripScreen>
     // Broadcast real GPS telemetry every 4 seconds to Supabase
     _telemetryTimer = Timer.periodic(const Duration(seconds: 4), (_) {
       SupabaseService.broadcastDriverTelemetry(
-        rideId: 'ACTIVE_RIDE_${widget.driverName.hashCode.abs()}',
+        rideId: widget.rideId ?? 'ACTIVE_RIDE_${widget.driverName.hashCode.abs()}',
         latitude: _currentDriverLocation.latitude,
         longitude: _currentDriverLocation.longitude,
         heading: _currentHeading,
@@ -419,6 +428,7 @@ class _DriverActiveTripScreenState extends State<DriverActiveTripScreen>
         stage: _currentStage == DriverTripStage.enRouteToPickup
             ? 'driver_en_route_telemetry'
             : 'driver_in_transit_telemetry',
+        rideId: widget.rideId,
         driverName: widget.driverName,
         lat: _currentDriverLocation.latitude,
         lng: _currentDriverLocation.longitude,
@@ -522,9 +532,21 @@ class _DriverActiveTripScreenState extends State<DriverActiveTripScreen>
     });
     SupabaseService.broadcastTripStageUpdate(
       stage: _currentStage.name,
+      rideId: widget.rideId,
       driverName: widget.driverName,
       lat: _currentDriverLocation.latitude,
       lng: _currentDriverLocation.longitude,
+      extra: _currentStage == DriverTripStage.tripCompleted
+          ? {
+              'rider_name': widget.passengerName,
+              'body_no': DriverStatsService.bodyNumber,
+              'origin': widget.pickupPoint.name,
+              'destination': widget.dropoffPoint.name,
+              'distance_km': widget.distanceKm,
+              'collected_fare': widget.discountedFare,
+              'expected_fare': widget.discountedFare,
+            }
+          : null,
     );
   }
 
@@ -552,6 +574,7 @@ class _DriverActiveTripScreenState extends State<DriverActiveTripScreen>
         callerName: widget.driverName,
         callerPhone: '+63 917 840 2291',
         state: 'ringing',
+        rideId: widget.rideId,
       ),
     );
   }
@@ -587,6 +610,12 @@ class _DriverActiveTripScreenState extends State<DriverActiveTripScreen>
           _activeModalCallSub ??=
               SupabaseService.onTripCallSignal.listen((signal) {
             if (!ctx.mounted) return;
+            final incomingRideId = (signal['ride_id'] ?? '').toString();
+            if (incomingRideId.isNotEmpty &&
+                widget.rideId != null &&
+                incomingRideId != widget.rideId) {
+              return;
+            }
             final state = (signal['state'] ?? '').toString();
             final callerRole = (signal['caller_role'] ?? '').toString();
             if (state == 'accepted') {
@@ -656,6 +685,7 @@ class _DriverActiveTripScreenState extends State<DriverActiveTripScreen>
                                 callerName: widget.driverName,
                                 callerPhone: '+63 917 840 2291',
                                 state: 'declined',
+                                rideId: widget.rideId,
                               );
                               Navigator.of(ctx, rootNavigator: true).pop();
                             },
@@ -678,6 +708,7 @@ class _DriverActiveTripScreenState extends State<DriverActiveTripScreen>
                                 callerName: widget.driverName,
                                 callerPhone: '+63 917 840 2291',
                                 state: 'accepted',
+                                rideId: widget.rideId,
                               );
                             },
                             style: ElevatedButton.styleFrom(
@@ -716,6 +747,7 @@ class _DriverActiveTripScreenState extends State<DriverActiveTripScreen>
                                 callerName: widget.driverName,
                                 callerPhone: '+63 917 840 2291',
                                 state: 'ended',
+                                rideId: widget.rideId,
                               );
                               Navigator.of(ctx, rootNavigator: true).pop();
                             },
@@ -1014,6 +1046,7 @@ class _DriverActiveTripScreenState extends State<DriverActiveTripScreen>
                               senderRole: 'driver',
                               senderName: widget.driverName,
                               text: 'Dadditoyakon dita pickup terminal! (I am here!)',
+                              rideId: widget.rideId,
                             );
                             setModalState(() {});
                           },
@@ -1025,6 +1058,7 @@ class _DriverActiveTripScreenState extends State<DriverActiveTripScreen>
                               senderRole: 'driver',
                               senderName: widget.driverName,
                               text: 'On the way na po ako dita location niyo.',
+                              rideId: widget.rideId,
                             );
                             setModalState(() {});
                           },
@@ -1036,6 +1070,7 @@ class _DriverActiveTripScreenState extends State<DriverActiveTripScreen>
                               senderRole: 'driver',
                               senderName: widget.driverName,
                               text: 'Naka-park po ako near main gate.',
+                              rideId: widget.rideId,
                             );
                             setModalState(() {});
                           },
@@ -1080,6 +1115,7 @@ class _DriverActiveTripScreenState extends State<DriverActiveTripScreen>
                               senderRole: 'driver',
                               senderName: widget.driverName,
                               text: txt,
+                              rideId: widget.rideId,
                             );
                             setModalState(() {});
                             textCtrl.clear();
@@ -1883,6 +1919,7 @@ class _DriverActiveTripScreenState extends State<DriverActiveTripScreen>
               _telemetryTimer?.cancel();
               SupabaseService.broadcastTripStageUpdate(
                 stage: 'canceled_by_driver',
+                rideId: widget.rideId,
                 driverName: widget.driverName,
                 reason: 'Driver canceled active dispatch',
               );

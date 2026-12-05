@@ -1385,12 +1385,8 @@ extension _ApplicationsSection on _WebAdminDashboardState {
     );
   }
 
-  bool _isStagingDocExpired(dynamic timestamp) {
-    final dt = DateTime.tryParse((timestamp ?? '').toString());
-    if (dt == null) return false;
-    return DateTime.now().toUtc().difference(dt.toUtc()) >
-        const Duration(hours: 72);
-  }
+  bool _isStagingDocExpired(dynamic timestamp) =>
+      isStagingDocExpired(timestamp);
 
   Future<void> _purgeStorageUrls(List<dynamic> rawUrls) async {
     const prefix = 'storage://driver-documents/';
@@ -2140,7 +2136,17 @@ extension _ApplicationsSection on _WebAdminDashboardState {
         'id_photo_url': null,
         if (hasRawSelfie) 'profile_photo_url': null,
       }).eq('phone_number', pax['phone_number']);
-    } catch (_) {}
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text('Supabase update failed: $e'),
+            backgroundColor: const Color(0xFFDC2626),
+          ),
+        );
+      }
+      return;
+    }
 
     await _dispatchAdminSmsNotice(
       phoneNumber: (pax['phone_number'] ?? '').toString(),
@@ -2303,7 +2309,17 @@ extension _ApplicationsSection on _WebAdminDashboardState {
         'id_photo_url': null,
         if (hasRawSelfie) 'profile_photo_url': null,
       }).eq('phone_number', pax['phone_number']);
-    } catch (_) {}
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text('Supabase update failed: $e'),
+            backgroundColor: const Color(0xFFDC2626),
+          ),
+        );
+      }
+      return;
+    }
 
     await _dispatchAdminSmsNotice(
       phoneNumber: (pax['phone_number'] ?? '').toString(),

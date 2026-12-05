@@ -588,7 +588,9 @@ class _DriverMapDutyScreenState extends State<DriverMapDutyScreen>
     final double dropoffLat = (request['dropoff_lat'] as num?)?.toDouble() ?? 18.203595;
     final double dropoffLng = (request['dropoff_lng'] as num?)?.toDouble() ?? 120.593643;
     final double distanceKm = (request['distance_km'] as num?)?.toDouble() ?? 1.25;
-    final double fare = (request['fare'] as num?)?.toDouble() ?? 16.0;
+    final double fare = (request['fare'] as num?)?.toDouble() ?? 20.0;
+    final double regularFare = (request['regular_fare'] as num?)?.toDouble() ?? fare;
+    final String rideId = (request['ride_id'] ?? '').toString();
     final String paymentMethod = (request['payment_method'] as String?) ?? 'Cash';
     final String? deliveryNotes = request['delivery_notes'] as String?;
 
@@ -607,6 +609,12 @@ class _DriverMapDutyScreenState extends State<DriverMapDutyScreen>
         return StatefulBuilder(
           builder: (context, setDialogState) {
             cancelOfferSub ??= SupabaseService.onTripStageUpdate.listen((payload) {
+              final incomingRideId = (payload['ride_id'] ?? '').toString();
+              if (incomingRideId.isNotEmpty &&
+                  rideId.isNotEmpty &&
+                  incomingRideId != rideId) {
+                return;
+              }
               final stage = (payload['stage'] ?? '').toString();
               if (stage == 'canceled_by_passenger') {
                 countdownTimer?.cancel();
@@ -736,6 +744,25 @@ class _DriverMapDutyScreenState extends State<DriverMapDutyScreen>
                     _isDispatchDialogOpen = false;
                     Navigator.pop(dialogContext);
 
+                    final claimed = await SupabaseService.claimRideRequest(
+                      rideId: rideId,
+                      driverPhone: _driverPhone,
+                      driverName: widget.fullName,
+                    );
+                    if (!claimed) {
+                      if (mounted) {
+                        ScaffoldMessenger.of(this.context)
+                          ..hideCurrentSnackBar()
+                          ..showSnackBar(
+                            const SnackBar(
+                              content: Text('Ride already accepted by another driver.'),
+                              backgroundColor: AppTheme.cancelRed,
+                            ),
+                          );
+                      }
+                      return;
+                    }
+
                     // Broadcast ride acceptance to Supabase Realtime WebSocket channel
                     unawaited(
                       SupabaseService.broadcastRideAccepted(
@@ -749,7 +776,7 @@ class _DriverMapDutyScreenState extends State<DriverMapDutyScreen>
                         driverLat: _driverLocation.latitude,
                         driverLng: _driverLocation.longitude,
                         extra: {
-                          'ride_id': request['ride_id'],
+                          'ride_id': rideId,
                         },
                       ),
                     );
@@ -775,12 +802,14 @@ class _DriverMapDutyScreenState extends State<DriverMapDutyScreen>
                     }
 
                     _isOnActiveTrip = true;
+                    if (!mounted) return;
                     bool? stayOnline = true;
                     try {
                       stayOnline = await Navigator.push<bool>(
                         this.context,
                         MaterialPageRoute(
                           builder: (_) => DriverActiveTripScreen(
+                            rideId: rideId.isEmpty ? null : rideId,
                             driverName: widget.fullName,
                             passengerName: passengerName,
                             passengerCategory: passengerCategory,
@@ -798,7 +827,7 @@ class _DriverMapDutyScreenState extends State<DriverMapDutyScreen>
                               zoneCode: 'Z02',
                             ),
                             distanceKm: distanceKm,
-                            regularFare: fare,
+                            regularFare: regularFare,
                             discountedFare: fare,
                             paymentMethod: paymentMethod,
                           ),

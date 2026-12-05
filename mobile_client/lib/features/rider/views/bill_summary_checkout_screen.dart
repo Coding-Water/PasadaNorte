@@ -255,8 +255,8 @@ class _BillSummaryCheckoutScreenState extends State<BillSummaryCheckoutScreen> {
                       ),
                       const SizedBox(height: 8),
                       _buildBillRow(
-                        fb.usedBracketAddOns
-                            ? 'Succeeding Distance Bracket Add-On (₱3/₱5 SP Oct 2026)'
+                        fb.isInterMunicipality
+                            ? 'Succeeding Distance (+₱${cfg.succeedingKmRate.toStringAsFixed(0)}/km 2nd–4th km; +₱${cfg.fifthKmOnwardRate.toStringAsFixed(0)}/km 5th–${cfg.intraCityThresholdKm.toStringAsFixed(0)}th km; +₱${cfg.interMunicipalityKmRate.toStringAsFixed(0)}/km >${cfg.intraCityThresholdKm.toStringAsFixed(0)} km)'
                             : 'Succeeding Distance (+₱${cfg.succeedingKmRate.toStringAsFixed(0)}/km 2nd–4th km; +₱${cfg.fifthKmOnwardRate.toStringAsFixed(0)}/km 5th+ km)',
                         '₱${fb.distanceFare.toStringAsFixed(2)}',
                       ),

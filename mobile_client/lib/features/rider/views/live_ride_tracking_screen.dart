@@ -13,6 +13,7 @@ import '../../../core/services/system_notification_service.dart';
 import '../../../core/theme/app_theme.dart';
 import '../../fare/services/fare_calculator_service.dart';
 import '../models/activity_trip_model.dart';
+import 'driver_voice_call_screen.dart';
 
 enum _RidePhase {
   findingDriver, // Dispatching & finding a nearby TODA driver
@@ -70,6 +71,14 @@ class _LiveRideTrackingScreenState extends State<LiveRideTrackingScreen>
   bool _isChatScreenOpen = false;
   bool _isCallScreenOpen = false;
   int _unreadChatCount = 0;
+  String? _activeRideId;
+
+  bool _matchesActiveRide(Map<String, dynamic> payload) {
+    final incoming = (payload['ride_id'] ?? '').toString();
+    return incoming.isEmpty ||
+        _activeRideId == null ||
+        incoming == _activeRideId;
+  }
 
   // Phase 1: Street-snapped Tricycle Approach Path (from nearest TODA terminal to passenger pickup)
   List<LatLng> _tricycleApproachPath = [];
@@ -130,6 +139,7 @@ class _LiveRideTrackingScreenState extends State<LiveRideTrackingScreen>
         max(2, (_totalTripDistanceKm / 0.36).ceil().clamp(2, 25));
     _remainingDestinationKm = _totalTripDistanceKm;
     _etaToDestinationMinutes = _totalTripDurationMinutes;
+    _activeRideId = 'RIDE_${DateTime.now().millisecondsSinceEpoch}';
 
     _destinationRoutePath = widget.routePolyline.length >= 2
         ? List<LatLng>.from(widget.routePolyline)
@@ -148,6 +158,7 @@ class _LiveRideTrackingScreenState extends State<LiveRideTrackingScreen>
       SupabaseService.getDispatchChannel();
       _rideAcceptedSubscription =
           SupabaseService.onRideAccepted.listen((payload) {
+        if (!_matchesActiveRide(payload)) return;
         if (_ridePhase == _RidePhase.findingDriver && mounted) {
           _dispatchTimer?.cancel();
           if (payload['driver_name'] != null) {
@@ -187,7 +198,7 @@ class _LiveRideTrackingScreenState extends State<LiveRideTrackingScreen>
         }
       });
       _passengerChatSub = SupabaseService.onTripChatMessage.listen((msg) {
-        if (!mounted) return;
+        if (!mounted || !_matchesActiveRide(msg)) return;
         final sender = (msg['sender'] ?? '').toString();
         if (sender == 'driver' && !_isChatScreenOpen) {
           setState(() {
@@ -196,7 +207,7 @@ class _LiveRideTrackingScreenState extends State<LiveRideTrackingScreen>
         }
       });
       _callSignalSub = SupabaseService.onTripCallSignal.listen((signal) {
-        if (!mounted) return;
+        if (!mounted || !_matchesActiveRide(signal)) return;
         final callerRole = (signal['caller_role'] ?? '').toString();
         final state = (signal['state'] ?? '').toString();
         if (callerRole == 'driver' &&
@@ -207,9 +218,10 @@ class _LiveRideTrackingScreenState extends State<LiveRideTrackingScreen>
           Navigator.of(context, rootNavigator: true)
               .push(
                 MaterialPageRoute(
-                  builder: (_) => _DriverVoiceCallScreen(
+                  builder: (_) => DriverVoiceCallScreen(
                     driverData: _matchedDriver,
                     isIncoming: true,
+                    rideId: _activeRideId,
                   ),
                 ),
               )
@@ -219,7 +231,7 @@ class _LiveRideTrackingScreenState extends State<LiveRideTrackingScreen>
         }
       });
       _stageUpdateSub = SupabaseService.onTripStageUpdate.listen((payload) {
-        if (!mounted) return;
+        if (!mounted || !_matchesActiveRide(payload)) return;
         final stage = (payload['stage'] ?? '').toString();
         if (stage == 'driver_en_route_telemetry') {
           if (_ridePhase == _RidePhase.driverHeadingToPickup &&
@@ -427,6 +439,7 @@ class _LiveRideTrackingScreenState extends State<LiveRideTrackingScreen>
     // Broadcast ride request to all online drivers via Supabase Realtime WebSocket
     unawaited(
       SupabaseService.broadcastRideRequest(
+        rideId: _activeRideId,
         passengerName: widget.passengerName,
         pickupName: widget.pickupPoint.name,
         pickupLat: widget.pickupPoint.latitude,
@@ -435,6 +448,7 @@ class _LiveRideTrackingScreenState extends State<LiveRideTrackingScreen>
         dropoffLat: widget.dropoffPoint.latitude,
         dropoffLng: widget.dropoffPoint.longitude,
         fare: widget.fareBreakdown.finalFare,
+        regularFare: widget.fareBreakdown.subtotal,
         distanceKm: widget.fareBreakdown.distanceKm,
         passengerCategory: widget.fareBreakdown.category.name.toUpperCase(),
         paymentMethod: widget.paymentMethod,
@@ -877,6 +891,7 @@ class _LiveRideTrackingScreenState extends State<LiveRideTrackingScreen>
           driverData: _matchedDriver,
           passengerName: widget.passengerName,
           pickupName: widget.pickupPoint.name,
+          rideId: _activeRideId,
           onOpenCall: _openDriverVoiceCallScreen,
         ),
       ),
@@ -917,9 +932,10 @@ class _LiveRideTrackingScreenState extends State<LiveRideTrackingScreen>
     Navigator.of(context, rootNavigator: true)
         .push(
           MaterialPageRoute(
-            builder: (_) => _DriverVoiceCallScreen(
+            builder: (_) => DriverVoiceCallScreen(
               driverData: _matchedDriver,
               isIncoming: false,
+              rideId: _activeRideId,
             ),
           ),
         )
@@ -932,6 +948,7 @@ class _LiveRideTrackingScreenState extends State<LiveRideTrackingScreen>
         callerName: widget.passengerName,
         callerPhone: '+63 917 849 2038',
         state: 'ringing',
+        rideId: _activeRideId,
       ),
     );
   }
@@ -946,6 +963,7 @@ class _LiveRideTrackingScreenState extends State<LiveRideTrackingScreen>
       SupabaseService.broadcastTripStageUpdate(
         stage: 'canceled_by_passenger',
         reason: 'Canceled search before driver acceptance',
+        rideId: _activeRideId,
       );
       if (Navigator.of(context).canPop()) {
         Navigator.of(context).pop();
@@ -982,6 +1000,7 @@ class _LiveRideTrackingScreenState extends State<LiveRideTrackingScreen>
             SupabaseService.broadcastTripStageUpdate(
               stage: 'canceled_by_passenger',
               reason: reason,
+              rideId: _activeRideId,
             );
           },
         ),
@@ -3855,12 +3874,14 @@ class _DriverChatScreen extends StatefulWidget {
   final Map<String, String> driverData;
   final String passengerName;
   final String pickupName;
+  final String? rideId;
   final VoidCallback onOpenCall;
 
   const _DriverChatScreen({
     required this.driverData,
     required this.passengerName,
     required this.pickupName,
+    this.rideId,
     required this.onOpenCall,
   });
 
@@ -3901,6 +3922,12 @@ class _DriverChatScreenState extends State<_DriverChatScreen> {
       },
     ];
     for (final existing in SupabaseService.tripChatNotifier.value) {
+      final incomingRideId = (existing['ride_id'] ?? '').toString();
+      if (incomingRideId.isNotEmpty &&
+          widget.rideId != null &&
+          incomingRideId != widget.rideId) {
+        continue;
+      }
       final text = (existing['text'] ?? '').toString();
       final isMe = existing['sender'] == 'passenger';
       if (!_messages.any((m) => m['text'] == text)) {
@@ -3913,6 +3940,12 @@ class _DriverChatScreenState extends State<_DriverChatScreen> {
     }
     _chatSub = SupabaseService.onTripChatMessage.listen((msg) {
       if (!mounted) return;
+      final incomingRideId = (msg['ride_id'] ?? '').toString();
+      if (incomingRideId.isNotEmpty &&
+          widget.rideId != null &&
+          incomingRideId != widget.rideId) {
+        return;
+      }
       final text = (msg['text'] ?? '').toString();
       final isMe = msg['sender'] == 'passenger';
       if (!_messages.any((m) => m['text'] == text && m['isMe'] == isMe)) {
@@ -3949,6 +3982,7 @@ class _DriverChatScreenState extends State<_DriverChatScreen> {
       senderRole: 'passenger',
       senderName: widget.passengerName,
       text: text,
+      rideId: widget.rideId,
     );
   }
 
@@ -4072,313 +4106,6 @@ class _DriverChatScreenState extends State<_DriverChatScreen> {
               ),
             ),
           ],
-        ),
-      ),
-    );
-  }
-}
-
-// ============================================================================
-// IN-APP VOICE CALL SCREEN
-// ============================================================================
-class _DriverVoiceCallScreen extends StatefulWidget {
-  final Map<String, String> driverData;
-  final bool isIncoming;
-
-  const _DriverVoiceCallScreen({
-    required this.driverData,
-    this.isIncoming = false,
-  });
-
-  @override
-  State<_DriverVoiceCallScreen> createState() => _DriverVoiceCallScreenState();
-}
-
-class _DriverVoiceCallScreenState extends State<_DriverVoiceCallScreen> {
-  Timer? _callTimer;
-  StreamSubscription<Map<String, dynamic>>? _callSub;
-  int _seconds = 0;
-  bool _isConnected = false;
-  bool _speakerOn = true;
-  bool _micMuted = false;
-
-  @override
-  void initState() {
-    super.initState();
-    _callTimer = Timer.periodic(const Duration(seconds: 1), (_) {
-      if (!mounted) return;
-      if (_isConnected) {
-        setState(() => _seconds++);
-      }
-    });
-    _callSub = SupabaseService.onTripCallSignal.listen((signal) {
-      if (!mounted) return;
-      final state = (signal['state'] ?? '').toString();
-      final callerRole = (signal['caller_role'] ?? '').toString();
-      if (state == 'accepted') {
-        setState(() => _isConnected = true);
-      } else if ((state == 'declined' || state == 'ended') &&
-          callerRole == 'driver') {
-        _callTimer?.cancel();
-        _callSub?.cancel();
-        if (Navigator.of(context).canPop()) {
-          Navigator.of(context).pop();
-        }
-      }
-    });
-  }
-
-  @override
-  void dispose() {
-    _callTimer?.cancel();
-    _callSub?.cancel();
-    super.dispose();
-  }
-
-  String _formatDuration(int totalSec) {
-    final mins = (totalSec ~/ 60).toString().padLeft(2, '0');
-    final secs = (totalSec % 60).toString().padLeft(2, '0');
-    return '$mins:$secs mins';
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final String statusText = _isConnected
-        ? '${_formatDuration(_seconds)} • Connected via Wi-Fi / Data'
-        : widget.isIncoming
-            ? 'Incoming Wi-Fi / Data Call...'
-            : 'Calling ${widget.driverData['name']}... • Ringing via Wi-Fi / Data';
-
-    return Scaffold(
-      body: Container(
-        width: double.infinity,
-        decoration: const BoxDecoration(
-          gradient: LinearGradient(
-            colors: [
-              Color(0xFF38EF7D),
-              Color(0xFF11998E),
-              Color(0xFF1E3C72),
-            ],
-            begin: Alignment.topRight,
-            end: Alignment.bottomLeft,
-          ),
-        ),
-        child: SafeArea(
-          child: Column(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-            children: [
-              Align(
-                alignment: Alignment.topLeft,
-                child: Padding(
-                  padding: const EdgeInsets.all(12.0),
-                  child: IconButton(
-                    onPressed: () {
-                      SupabaseService.sendTripCallSignal(
-                        callerRole: 'passenger',
-                        callerName: 'Passenger',
-                        callerPhone: '+63 917 849 2038',
-                        state: widget.isIncoming && !_isConnected
-                            ? 'declined'
-                            : 'ended',
-                      );
-                      Navigator.pop(context);
-                    },
-                    icon: const Icon(
-                      Icons.arrow_back_rounded,
-                      color: Colors.white,
-                    ),
-                  ),
-                ),
-              ),
-              Column(
-                children: [
-                  Container(
-                    width: 146,
-                    height: 146,
-                    decoration: BoxDecoration(
-                      shape: BoxShape.circle,
-                      color: const Color(0xFF818CF8),
-                      border: Border.all(color: Colors.white, width: 3),
-                    ),
-                    child: const Icon(
-                      Icons.person_rounded,
-                      color: Colors.white,
-                      size: 86,
-                    ),
-                  ),
-                  const SizedBox(height: 24),
-                  Text(
-                    widget.driverData['name']!,
-                    textAlign: TextAlign.center,
-                    style: const TextStyle(
-                      color: Colors.white,
-                      fontSize: 24,
-                      fontWeight: FontWeight.w800,
-                    ),
-                  ),
-                  const SizedBox(height: 10),
-                  Text(
-                    statusText,
-                    textAlign: TextAlign.center,
-                    style: TextStyle(
-                      color: Colors.white.withValues(alpha: 0.9),
-                      fontSize: 15,
-                      fontWeight: FontWeight.w500,
-                    ),
-                  ),
-                ],
-              ),
-              Padding(
-                padding: const EdgeInsets.only(bottom: 42, left: 24, right: 24),
-                child: widget.isIncoming && !_isConnected
-                    ? Row(
-                        mainAxisAlignment: MainAxisAlignment.center,
-                        children: [
-                          Expanded(
-                            child: ElevatedButton.icon(
-                              onPressed: () {
-                                SupabaseService.sendTripCallSignal(
-                                  callerRole: 'passenger',
-                                  callerName: 'Passenger',
-                                  callerPhone: '+63 917 849 2038',
-                                  state: 'declined',
-                                );
-                                Navigator.pop(context);
-                              },
-                              style: ElevatedButton.styleFrom(
-                                backgroundColor: AppTheme.cancelRed,
-                                foregroundColor: Colors.white,
-                                minimumSize: const Size(0, 52),
-                                padding: const EdgeInsets.symmetric(
-                                  horizontal: 16,
-                                  vertical: 14,
-                                ),
-                                shape: RoundedRectangleBorder(
-                                  borderRadius: BorderRadius.circular(30),
-                                ),
-                              ),
-                              icon: const Icon(Icons.call_end_rounded),
-                              label: const Text(
-                                'Decline',
-                                style: TextStyle(
-                                  fontSize: 15,
-                                  fontWeight: FontWeight.w700,
-                                ),
-                              ),
-                            ),
-                          ),
-                          const SizedBox(width: 16),
-                          Expanded(
-                            child: ElevatedButton.icon(
-                              onPressed: () {
-                                setState(() => _isConnected = true);
-                                SupabaseService.sendTripCallSignal(
-                                  callerRole: 'passenger',
-                                  callerName: 'Passenger',
-                                  callerPhone: '+63 917 849 2038',
-                                  state: 'accepted',
-                                );
-                              },
-                              style: ElevatedButton.styleFrom(
-                                backgroundColor: AppTheme.accentEmerald,
-                                foregroundColor: Colors.white,
-                                minimumSize: const Size(0, 52),
-                                padding: const EdgeInsets.symmetric(
-                                  horizontal: 16,
-                                  vertical: 14,
-                                ),
-                                shape: RoundedRectangleBorder(
-                                  borderRadius: BorderRadius.circular(30),
-                                ),
-                              ),
-                              icon: const Icon(Icons.call_rounded),
-                              label: const Text(
-                                'Answer',
-                                style: TextStyle(
-                                  fontSize: 15,
-                                  fontWeight: FontWeight.w700,
-                                ),
-                              ),
-                            ),
-                          ),
-                        ],
-                      )
-                    : Row(
-                        mainAxisAlignment: MainAxisAlignment.center,
-                        children: [
-                          InkWell(
-                            onTap: () {
-                              SupabaseService.sendTripCallSignal(
-                                callerRole: 'passenger',
-                                callerName: 'Passenger',
-                                callerPhone: '+63 917 849 2038',
-                                state: 'ended',
-                              );
-                              Navigator.pop(context);
-                            },
-                            customBorder: const CircleBorder(),
-                            child: Container(
-                              width: 62,
-                              height: 62,
-                              decoration: const BoxDecoration(
-                                shape: BoxShape.circle,
-                                color: AppTheme.cancelRed,
-                              ),
-                              child: const Icon(
-                                Icons.call_end_rounded,
-                                color: Colors.white,
-                                size: 28,
-                              ),
-                            ),
-                          ),
-                          const SizedBox(width: 24),
-                          InkWell(
-                            onTap: () =>
-                                setState(() => _speakerOn = !_speakerOn),
-                            customBorder: const CircleBorder(),
-                            child: Container(
-                              width: 62,
-                              height: 62,
-                              decoration: BoxDecoration(
-                                shape: BoxShape.circle,
-                                color: Colors.white.withValues(
-                                    alpha: _speakerOn ? 0.35 : 0.18),
-                              ),
-                              child: Icon(
-                                _speakerOn
-                                    ? Icons.volume_up_rounded
-                                    : Icons.volume_off_rounded,
-                                color: Colors.white,
-                                size: 26,
-                              ),
-                            ),
-                          ),
-                          const SizedBox(width: 24),
-                          InkWell(
-                            onTap: () => setState(() => _micMuted = !_micMuted),
-                            customBorder: const CircleBorder(),
-                            child: Container(
-                              width: 62,
-                              height: 62,
-                              decoration: BoxDecoration(
-                                shape: BoxShape.circle,
-                                color: Colors.white.withValues(
-                                    alpha: _micMuted ? 0.35 : 0.18),
-                              ),
-                              child: Icon(
-                                _micMuted
-                                    ? Icons.mic_off_rounded
-                                    : Icons.mic_rounded,
-                                color: Colors.white,
-                                size: 26,
-                              ),
-                            ),
-                          ),
-                        ],
-                      ),
-              ),
-            ],
-          ),
         ),
       ),
     );

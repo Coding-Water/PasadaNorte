@@ -3,6 +3,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:mobile_client/core/services/demand_forecast_service.dart';
 import 'package:mobile_client/core/services/driver_stats_service.dart';
+import 'package:mobile_client/core/services/supabase_service.dart';
 import 'package:mobile_client/core/services/toda_queue_service.dart';
 import 'package:mobile_client/core/theme/app_theme.dart';
 import 'package:mobile_client/features/auth/views/otp_verification_screen.dart';
@@ -41,6 +42,34 @@ void main() {
 
       expect(find.byType(OtpVerificationScreen), findsNothing);
       expect(find.byType(RoleSelectionScreen), findsOneWidget);
+    });
+
+    test('broadcastRideRequest propagates ride_id and regular_fare without cross-ride leakage', () async {
+      final events = <Map<String, dynamic>>[];
+      final sub = SupabaseService.onRideRequested.listen(events.add);
+      addTearDown(sub.cancel);
+
+      final returnedId = await SupabaseService.broadcastRideRequest(
+        rideId: 'RIDE_TEST_99',
+        passengerName: 'Test Rider',
+        pickupName: 'Market',
+        pickupLat: 18.1945,
+        pickupLng: 120.5959,
+        dropoffName: 'MMSU',
+        dropoffLat: 18.2075,
+        dropoffLng: 120.5942,
+        fare: 15.0,
+        regularFare: 20.0,
+        distanceKm: 1.0,
+        passengerCategory: 'STUDENT',
+        paymentMethod: 'Cash',
+      );
+      await Future<void>.delayed(Duration.zero);
+
+      expect(returnedId, 'RIDE_TEST_99');
+      expect(events.last['ride_id'], 'RIDE_TEST_99');
+      expect(events.last['fare'], 15.0);
+      expect(events.last['regular_fare'], 20.0);
     });
 
     testWidgets('DriverMapDutyScreen starts offline and not queued in a Pila', (tester) async {

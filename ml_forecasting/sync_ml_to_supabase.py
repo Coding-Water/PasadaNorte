@@ -152,38 +152,34 @@ def train_evaluate_and_predict_live(
     for code, ts_ph in parsed_trips:
         zone_date_hour_counts[(code, ts_ph.date(), ts_ph.hour)] += 1
 
-    bucket_sums = defaultdict(float)
-    bucket_counts = defaultdict(int)
-    for (code, day, hr), cnt in zone_date_hour_counts.items():
+    # Walk-forward chronological evaluation (no future or same-row leakage)
+    past_sums = defaultdict(float)
+    past_counts = defaultdict(int)
+    prev_by_zone_hour = {}
+    y_true, y_pred, y_naive = [], [], []
+    ordered_buckets = sorted(zone_date_hour_counts.items(), key=lambda x: (x[0][1], x[0][2], x[0][0]))
+    for (code, day, hr), cnt in ordered_buckets:
         wd = 1 if day.weekday() < 5 else 0
-        bucket_sums[(code, wd, hr)] += cnt
-        bucket_counts[(code, wd, hr)] += 1
+        key = (code, wd, hr)
+        if past_counts[key] >= 1 and (code, hr) in prev_by_zone_hour:
+            y_true.append(float(cnt))
+            y_pred.append(round(past_sums[key] / past_counts[key], 2))
+            y_naive.append(float(prev_by_zone_hour[(code, hr)]))
+        past_sums[key] += cnt
+        past_counts[key] += 1
+        prev_by_zone_hour[(code, hr)] = cnt
 
     is_rainy_now = 1 if rain_mm > 2.0 else 0
     predictions = {}
     for code, _, _ in zones:
         key = (code, is_weekday, hour_ph)
-        if bucket_counts[key] > 0:
-            val = bucket_sums[key] / bucket_counts[key]
+        if past_counts[key] > 0:
+            val = past_sums[key] / past_counts[key]
             if is_rainy_now and val > 0:
                 val = val * 1.15
         else:
             val = 0.0
         predictions[code] = round(max(0.0, val), 1)
-
-    # Evaluate only once there are enough multi-day zone-hour buckets to compare against naive lag
-    y_true, y_pred, y_naive = [], [], []
-    ordered_buckets = sorted(zone_date_hour_counts.items(), key=lambda x: (x[0][0], x[0][1], x[0][2]))
-    prev_by_zone_hour = {}
-    for (code, day, hr), cnt in ordered_buckets:
-        wd = 1 if day.weekday() < 5 else 0
-        key = (code, wd, hr)
-        if (code, hr) in prev_by_zone_hour and bucket_counts[key] >= 2:
-            mean_val = bucket_sums[key] / bucket_counts[key]
-            y_true.append(float(cnt))
-            y_pred.append(round(mean_val, 2))
-            y_naive.append(float(prev_by_zone_hour[(code, hr)]))
-        prev_by_zone_hour[(code, hr)] = cnt
 
     if len(y_true) >= 10:
         n_test = len(y_true)

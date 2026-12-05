@@ -7,6 +7,7 @@ import 'package:latlong2/latlong.dart' hide Path;
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import 'theme/web_theme.dart';
+import 'utils/staging_retention.dart';
 import 'utils/url_opener.dart';
 
 part 'sections/analytics_ml_section.dart';
@@ -405,6 +406,7 @@ class _WebAdminDashboardState extends State<WebAdminDashboard> {
     {
       'code': 'Z01',
       'name': 'Public Market',
+      'keywords': 'market,public market,commercial',
       'trips': 0,
       'baseForecast': 0.0,
       'color': const Color(0xFFEF4444),
@@ -416,6 +418,7 @@ class _WebAdminDashboardState extends State<WebAdminDashboard> {
     {
       'code': 'Z02',
       'name': 'MMSU CIT / CTE P. Gomez Campus',
+      'keywords': 'mmsu,cit,cte,p. gomez,gomez',
       'trips': 0,
       'baseForecast': 0.0,
       'color': const Color(0xFFF59E0B),
@@ -427,6 +430,7 @@ class _WebAdminDashboardState extends State<WebAdminDashboard> {
     {
       'code': 'Z03',
       'name': 'Ilocos Norte National Highschool',
+      'keywords': 'bell tower,plaza,aurora,highschool,inhs',
       'trips': 0,
       'baseForecast': 0.0,
       'color': const Color(0xFF10B981),
@@ -438,6 +442,7 @@ class _WebAdminDashboardState extends State<WebAdminDashboard> {
     {
       'code': 'Z04',
       'name': 'Laoag City General Hospital (LCGH)',
+      'keywords': 'lcgh,general hospital',
       'trips': 0,
       'baseForecast': 0.0,
       'color': const Color(0xFF10B981),
@@ -449,6 +454,7 @@ class _WebAdminDashboardState extends State<WebAdminDashboard> {
     {
       'code': 'Z05',
       'name': 'Gov. Roque B. Ablan Sr. Memorial Hospital',
+      'keywords': 'roque,ablan,memorial',
       'trips': 0,
       'baseForecast': 0.0,
       'color': const Color(0xFF10B981),
@@ -460,6 +466,7 @@ class _WebAdminDashboardState extends State<WebAdminDashboard> {
     {
       'code': 'Z06',
       'name': 'Provincial Capitol & Aurora Park',
+      'keywords': 'capitol,provincial',
       'trips': 0,
       'baseForecast': 0.0,
       'color': const Color(0xFF10B981),
@@ -471,6 +478,7 @@ class _WebAdminDashboardState extends State<WebAdminDashboard> {
     {
       'code': 'Z07',
       'name': 'Northwestern University',
+      'keywords': 'northwestern,nwu',
       'trips': 0,
       'baseForecast': 0.0,
       'color': const Color(0xFF10B981),
@@ -482,6 +490,7 @@ class _WebAdminDashboardState extends State<WebAdminDashboard> {
     {
       'code': 'Z08',
       'name': 'SM City Laoag',
+      'keywords': 'robinsons,san nicolas,sm city',
       'trips': 0,
       'baseForecast': 0.0,
       'color': const Color(0xFF6B7280),
@@ -493,6 +502,7 @@ class _WebAdminDashboardState extends State<WebAdminDashboard> {
     {
       'code': 'Z09',
       'name': 'Maharlika',
+      'keywords': 'gilbert,maharlika',
       'trips': 0,
       'baseForecast': 0.0,
       'color': const Color(0xFF6B7280),
@@ -504,6 +514,7 @@ class _WebAdminDashboardState extends State<WebAdminDashboard> {
     {
       'code': 'Z10',
       'name': 'Laoag International Airport / Gabu',
+      'keywords': 'airport,gabu',
       'trips': 0,
       'baseForecast': 0.0,
       'color': const Color(0xFF9CA3AF),
@@ -893,26 +904,33 @@ class _WebAdminDashboardState extends State<WebAdminDashboard> {
           if (!mounted) return;
           final stage = (payload['stage'] ?? '').toString();
           if (stage == 'tripCompleted') {
-            final drv = (payload['driver_name'] ?? 'Mateo Villanueva').toString();
+            final drv = (payload['driver_name'] ?? 'Driver').toString();
+            final double distKm = (payload['distance_km'] as num?)?.toDouble() ?? 1.0;
+            final double collected = (payload['collected_fare'] as num?)?.toDouble() ?? _regFirstKm;
+            final double expected = (payload['expected_fare'] as num?)?.toDouble() ?? collected;
+            final double overcharge = (collected - expected).clamp(0.0, 9999.0);
+            final bool isOver = overcharge > 0.01;
             setState(() {
               _dispatchTrips.insert(0, {
-                'id': 'TRP-${DateTime.now().millisecondsSinceEpoch.toString().substring(9)}',
-                'bodyNo': 'TODA-01 #011',
-                'rider': 'Commuter',
+                'id': (payload['ride_id'] ?? 'TRP-${DateTime.now().millisecondsSinceEpoch.toString().substring(9)}').toString(),
+                'bodyNo': (payload['body_no'] ?? 'TODA').toString(),
+                'rider': (payload['rider_name'] ?? 'Passenger').toString(),
                 'riderRole': 'Ordinance Verified',
                 'driver': drv,
-                'origin': 'Laoag Pickup',
-                'destination': 'Laoag Dropoff',
-                'distanceKm': 1.5,
-                'collectedFare': 20.00,
-                'expectedFare': 20.00,
-                'overchargeAmount': 0.0,
-                'status': 'COMPLIANT',
+                'origin': (payload['origin'] ?? 'Laoag Pickup').toString(),
+                'destination': (payload['destination'] ?? 'Laoag Dropoff').toString(),
+                'distanceKm': distKm,
+                'collectedFare': collected,
+                'expectedFare': expected,
+                'overchargeAmount': overcharge,
+                'status': isOver ? 'OVERCHARGED' : 'COMPLIANT',
               });
               _systemAuditLogs.insert(0, {
                 'time': 'Just now',
                 'actor': drv,
-                'action': 'Completed ordinance-compliant trip via Digital Pila dispatch',
+                'action': isOver
+                    ? 'Flagged ₱${overcharge.toStringAsFixed(2)} overcharge on dispatch'
+                    : 'Completed ordinance-compliant trip (₱${collected.toStringAsFixed(2)})',
               });
             });
           }
@@ -1914,8 +1932,7 @@ class _WebAdminDashboardState extends State<WebAdminDashboard> {
       final res = await Supabase.instance.client
           .from('fare_guide_table')
           .select()
-          .order('id', ascending: false)
-          .limit(1)
+          .eq('id', 1)
           .maybeSingle();
 
       if (res != null) {
@@ -1975,13 +1992,16 @@ class _WebAdminDashboardState extends State<WebAdminDashboard> {
               .map((e) => e.toString())
               .where((p) => p.isNotEmpty)
               .toList();
-          if (paths.isNotEmpty) {
+          for (var i = 0; i < paths.length; i += 50) {
+            final chunk = paths.sublist(i, (i + 50).clamp(0, paths.length));
             await Supabase.instance.client.storage
                 .from('driver-documents')
-                .remove(paths);
+                .remove(chunk);
           }
         }
-      } catch (_) {}
+      } catch (e) {
+        debugPrint('72h staging purge error: $e');
+      }
 
       // Sync live driver applications from Supabase driver_applications table
       final driverAppRows = await Supabase.instance.client
@@ -2135,8 +2155,40 @@ class _WebAdminDashboardState extends State<WebAdminDashboard> {
       // Sync curated places & landmarks (public.laoag_locations) for Pin Editor
       await _loadCuratedPlacesFromSupabase();
 
-      // Sync live 1-hour completed_trips per zone
+      // Sync live 1-hour completed_trips per zone + recent Dispatch Audit rows
       try {
+        final auditRows = await Supabase.instance.client
+            .from('completed_trips')
+            .select('id, driver_name, passenger_name, dropoff_location, distance_km, fare_amount, completed_at')
+            .order('completed_at', ascending: false)
+            .limit(50);
+        if (mounted) {
+          setState(() {
+            _dispatchTrips
+              ..clear()
+              ..addAll(auditRows.map((row) {
+                final dist = (row['distance_km'] as num?)?.toDouble() ?? 1.0;
+                final collected = (row['fare_amount'] as num?)?.toDouble() ?? _regFirstKm;
+                final expected = _computeExpectedRegularFare(dist);
+                final overcharge = (collected - expected).clamp(0.0, 9999.0);
+                return {
+                  'id': 'TRP-${(row['id'] ?? '').toString().padRight(6, '0').substring(0, 6)}',
+                  'bodyNo': 'TODA',
+                  'rider': (row['passenger_name'] ?? 'Passenger').toString(),
+                  'riderRole': 'Verified',
+                  'driver': (row['driver_name'] ?? 'Driver').toString(),
+                  'origin': 'Laoag Pickup',
+                  'destination': (row['dropoff_location'] ?? 'Laoag Dropoff').toString(),
+                  'distanceKm': dist,
+                  'collectedFare': collected,
+                  'expectedFare': expected,
+                  'overchargeAmount': overcharge,
+                  'status': overcharge > 0.01 ? 'OVERCHARGED' : 'COMPLIANT',
+                };
+              }));
+          });
+        }
+
         final oneHourAgo =
             DateTime.now().toUtc().subtract(const Duration(hours: 1));
         final tripRows = await Supabase.instance.client
@@ -2206,6 +2258,18 @@ class _WebAdminDashboardState extends State<WebAdminDashboard> {
     }
   }
 
+  double _computeExpectedRegularFare(double distanceKm) {
+    if (distanceKm <= _baseDistKm) return _regFirstKm;
+    final tier1End = _baseDistKm < 4.0 ? 4.0 : _baseDistKm;
+    final tier1Km = distanceKm.clamp(_baseDistKm, tier1End) - _baseDistKm;
+    final tier2Km = distanceKm > tier1End ? distanceKm.clamp(tier1End, 8.0) - tier1End : 0.0;
+    final extraKm = distanceKm > 8.0 ? distanceKm - 8.0 : 0.0;
+    return double.parse(
+      (_regFirstKm + (tier1Km * _succKm) + (tier2Km * _fifthKmRate) + (extraKm * 15.0))
+          .toStringAsFixed(2),
+    );
+  }
+
   String _mapDropoffToZoneCode(String dropoff) {
     final text = dropoff.toLowerCase();
     for (final z in _mlZones) {
@@ -2219,15 +2283,6 @@ class _WebAdminDashboardState extends State<WebAdminDashboard> {
         }
       }
     }
-    if (text.contains('mmsu') || text.contains('cit') || text.contains('cte') || text.contains('gomez')) return 'Z02';
-    if (text.contains('bell tower') || text.contains('plaza') || text.contains('aurora')) return 'Z03';
-    if (text.contains('lcgh') || text.contains('general hospital')) return 'Z04';
-    if (text.contains('roque') || text.contains('ablan') || text.contains('memorial')) return 'Z05';
-    if (text.contains('capitol') || text.contains('provincial')) return 'Z06';
-    if (text.contains('northwestern') || text.contains('nwu')) return 'Z07';
-    if (text.contains('robinsons') || text.contains('san nicolas')) return 'Z08';
-    if (text.contains('gilbert')) return 'Z09';
-    if (text.contains('airport') || text.contains('gabu')) return 'Z10';
     return 'Z01';
   }
 

@@ -59,8 +59,7 @@ class SupabaseService {
       final fareRow = await sb
           .from('fare_guide_table')
           .select()
-          .order('id', ascending: false)
-          .limit(1)
+          .eq('id', 1)
           .maybeSingle()
           .timeout(const Duration(seconds: 4));
 
@@ -1186,14 +1185,18 @@ class SupabaseService {
     String? reason,
     double? lat,
     double? lng,
+    String? rideId,
+    Map<String, dynamic>? extra,
   }) async {
     final payload = <String, dynamic>{
       'stage': stage,
+      if (rideId != null && rideId.isNotEmpty) 'ride_id': rideId,
       if (driverName != null) 'driver_name': driverName,
       if (reason != null) 'reason': reason,
       if (lat != null) 'lat': lat,
       if (lng != null) 'lng': lng,
       'updated_at': DateTime.now().toIso8601String(),
+      if (extra != null) ...extra,
     };
     _tripStageUpdateStreamController.add(payload);
     try {
@@ -1214,6 +1217,7 @@ class SupabaseService {
     }
     final normalized = <String, dynamic>{
       'id': msgId.isEmpty ? 'msg_${DateTime.now().microsecondsSinceEpoch}' : msgId,
+      if (payload['ride_id'] != null) 'ride_id': payload['ride_id'].toString(),
       'sender': (payload['sender'] ?? 'passenger').toString(),
       'sender_name': (payload['sender_name'] ?? '').toString(),
       'text': (payload['text'] ?? '').toString(),
@@ -1229,11 +1233,13 @@ class SupabaseService {
     required String senderName,
     required String text,
     String? timeLabel,
+    String? rideId,
   }) async {
     final trimmed = text.trim();
     if (trimmed.isEmpty) return;
     final payload = <String, dynamic>{
       'id': 'msg_${DateTime.now().microsecondsSinceEpoch}',
+      if (rideId != null && rideId.isNotEmpty) 'ride_id': rideId,
       'sender': senderRole,
       'sender_name': senderName,
       'text': trimmed,
@@ -1259,8 +1265,10 @@ class SupabaseService {
     required String callerName,
     required String callerPhone,
     required String state,
+    String? rideId,
   }) async {
     final payload = <String, dynamic>{
+      if (rideId != null && rideId.isNotEmpty) 'ride_id': rideId,
       'caller_role': callerRole,
       'caller_name': callerName,
       'caller_phone': callerPhone,
@@ -1311,8 +1319,31 @@ class SupabaseService {
     }
   }
 
+  /// Atomically claims a ride request in Supabase so two drivers cannot accept the same ride.
+  static Future<bool> claimRideRequest({
+    required String rideId,
+    required String driverPhone,
+    required String driverName,
+  }) async {
+    if (!_isConnected || rideId.trim().isEmpty) return true;
+    try {
+      final claimed = await Supabase.instance.client.rpc(
+        'claim_ride_request',
+        params: {
+          'p_ride_id': rideId,
+          'p_driver_phone': driverPhone,
+          'p_driver_name': driverName,
+        },
+      );
+      return claimed == true;
+    } catch (e) {
+      debugPrint('Supabase claimRideRequest error: $e');
+      return false;
+    }
+  }
+
   /// Broadcasts ride request from passenger to online drivers via Supabase Realtime
-  static Future<void> broadcastRideRequest({
+  static Future<String> broadcastRideRequest({
     required String passengerName,
     required String pickupName,
     required double pickupLat,
@@ -1321,14 +1352,16 @@ class SupabaseService {
     required double dropoffLat,
     required double dropoffLng,
     required double fare,
+    double? regularFare,
     required double distanceKm,
     required String passengerCategory,
     required String paymentMethod,
     String? deliveryNotes,
     String? rideId,
   }) async {
+    final effectiveRideId = rideId ?? 'RIDE_${DateTime.now().millisecondsSinceEpoch}';
     final payload = <String, dynamic>{
-      'ride_id': rideId ?? 'RIDE_${DateTime.now().millisecondsSinceEpoch}',
+      'ride_id': effectiveRideId,
       'passenger_name': passengerName,
       'pickup_name': pickupName,
       'pickup_lat': pickupLat,
@@ -1337,12 +1370,36 @@ class SupabaseService {
       'dropoff_lat': dropoffLat,
       'dropoff_lng': dropoffLng,
       'fare': fare,
+      'regular_fare': regularFare ?? fare,
       'distance_km': distanceKm,
       'passenger_category': passengerCategory,
       'payment_method': paymentMethod,
       'delivery_notes': deliveryNotes,
       'requested_at': DateTime.now().toIso8601String(),
     };
+
+    if (_isConnected) {
+      try {
+        await Supabase.instance.client.from('ride_requests').insert({
+          'id': effectiveRideId,
+          'passenger_name': passengerName,
+          'pickup_name': pickupName,
+          'pickup_lat': pickupLat,
+          'pickup_lng': pickupLng,
+          'dropoff_name': dropoffName,
+          'dropoff_lat': dropoffLat,
+          'dropoff_lng': dropoffLng,
+          'regular_fare': regularFare ?? fare,
+          'discounted_fare': fare,
+          'distance_km': distanceKm,
+          'passenger_category': passengerCategory,
+          'payment_method': paymentMethod,
+          'delivery_notes': deliveryNotes,
+        });
+      } catch (e) {
+        debugPrint('Supabase ride_requests insert error: $e');
+      }
+    }
 
     // 1. Local in-app stream dispatch (instantaneous reactivity if testing locally)
     _rideRequestedStreamController.add(payload);
@@ -1356,6 +1413,7 @@ class SupabaseService {
     } catch (e) {
       debugPrint('Supabase broadcastRideRequested error: $e');
     }
+    return effectiveRideId;
   }
 
   /// Broadcasts ride acceptance from DriverMapDutyScreen to connected passengers via Supabase Realtime
