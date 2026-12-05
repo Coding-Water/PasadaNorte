@@ -3,16 +3,13 @@ Hourly ML Demand Forecast & Evaluation Sync for PasadaNorte.
 
 Designed to run via GitHub Actions (.github/workflows/ml_demand_refresh.yml)
 using only the Python standard library. Reads live completed_trips from Supabase
-and live Laoag City weather from Open-Meteo, evaluates the spatiotemporal
-demand model, and upserts hourly forecasts into Supabase.
+and live Laoag City weather from Open-Meteo, builds zone-hour aggregates from real
+user trips only (starting at 0), and upserts hourly forecasts into Supabase.
 """
 
-import csv
 import json
 import math
 import os
-import urllib.error
-import urllib.parse
 import urllib.request
 from collections import defaultdict
 from datetime import datetime, timedelta, timezone
@@ -88,8 +85,12 @@ def map_destination_to_zone(dropoff_text: str, zones: list[tuple[str, str, list[
     return "Z01"
 
 
-def fetch_live_trips(supabase_url: str, service_key: str, zones: list[tuple[str, str, list[str]]]) -> tuple[dict[str, int], int]:
-    """Fetch completed_trips from Supabase and count trips in the last 60 minutes per zone."""
+def fetch_live_trips(
+    supabase_url: str,
+    service_key: str,
+    zones: list[tuple[str, str, list[str]]],
+) -> tuple[dict[str, int], list[tuple[str, datetime]], int]:
+    """Fetch completed_trips from Supabase and return last-1h counts, parsed trips, and total count."""
     endpoint = (
         f"{supabase_url.rstrip('/')}/rest/v1/completed_trips"
         "?select=dropoff_location,completed_at&order=completed_at.desc&limit=5000"
@@ -102,11 +103,12 @@ def fetch_live_trips(supabase_url: str, service_key: str, zones: list[tuple[str,
         rows = http_json(endpoint, headers=headers) or []
     except Exception as exc:
         print(f"[supabase] Could not read completed_trips ({exc}); assuming 0 live trips.")
-        return {code: 0 for code, _, _ in zones}, 0
+        return {code: 0 for code, _, _ in zones}, [], 0
 
     now_utc = datetime.now(timezone.utc)
     cutoff = now_utc - timedelta(hours=1)
     live_1h = {code: 0 for code, _, _ in zones}
+    parsed_trips: list[tuple[str, datetime]] = []
 
     for row in rows:
         ts_raw = row.get("completed_at")
@@ -118,101 +120,92 @@ def fetch_live_trips(supabase_url: str, service_key: str, zones: list[tuple[str,
                 ts = ts.replace(tzinfo=timezone.utc)
         except ValueError:
             continue
+        zone_code = map_destination_to_zone(str(row.get("dropoff_location", "")), zones)
+        parsed_trips.append((zone_code, ts.astimezone(PH_TZ)))
         if ts >= cutoff:
-            zone_code = map_destination_to_zone(str(row.get("dropoff_location", "")), zones)
             live_1h[zone_code] += 1
 
-    return live_1h, len(rows)
+    return live_1h, parsed_trips, len(rows)
 
 
-def train_evaluate_and_predict(csv_path: str, hour_ph: int, is_weekday: int, is_market_day: int, rain_mm: float):
-    train_rows = []
-    test_rows = []
-    with open(csv_path, "r", encoding="utf-8") as f:
-        for row in csv.DictReader(f):
-            parsed = {
-                "split": row["split"],
-                "zone_code": row["zone_code"],
-                "is_weekday": int(row["is_weekday"]),
-                "is_market_day": int(row["is_market_day"]),
-                "hour_of_day": int(row["hour_of_day"]),
-                "rain_mm": float(row["rain_mm"]),
-                "lag_prev_week_same_hour": float(row["lag_prev_week_same_hour"]),
-                "rolling_3h_mean": float(row["rolling_3h_mean"]),
-                "y": float(row["hourly_passenger_requests_y"]),
-            }
-            if parsed["split"] == "train":
-                train_rows.append(parsed)
-            else:
-                test_rows.append(parsed)
+def train_evaluate_and_predict_live(
+    parsed_trips: list[tuple[str, datetime]],
+    zones: list[tuple[str, str, list[str]]],
+    hour_ph: int,
+    is_weekday: int,
+    rain_mm: float,
+):
+    """Aggregate real completed_trips into zone-hour counts; returns 0s until real trips accumulate."""
+    if not parsed_trips:
+        zero_preds = {code: 0.0 for code, _, _ in zones}
+        zero_metrics = {
+            "mase": 0.0,
+            "rmse": 0.0,
+            "wmape_percent": 0.0,
+            "nonzero_mape_percent": 0.0,
+            "training_records": 0,
+        }
+        return zero_preds, zero_metrics
+
+    # Count trips per distinct (zone_code, date, hour) bucket observed in real usage
+    zone_date_hour_counts = defaultdict(int)
+    for code, ts_ph in parsed_trips:
+        zone_date_hour_counts[(code, ts_ph.date(), ts_ph.hour)] += 1
 
     bucket_sums = defaultdict(float)
     bucket_counts = defaultdict(int)
-    fallback_sums = defaultdict(float)
-    fallback_counts = defaultdict(int)
+    for (code, day, hr), cnt in zone_date_hour_counts.items():
+        wd = 1 if day.weekday() < 5 else 0
+        bucket_sums[(code, wd, hr)] += cnt
+        bucket_counts[(code, wd, hr)] += 1
 
-    for r in train_rows:
-        is_rainy = 1 if r["rain_mm"] > 2.0 else 0
-        bucket_sums[(r["zone_code"], r["is_weekday"], r["is_market_day"], r["hour_of_day"], is_rainy)] += r["y"]
-        bucket_counts[(r["zone_code"], r["is_weekday"], r["is_market_day"], r["hour_of_day"], is_rainy)] += 1
-        fallback_sums[(r["zone_code"], r["is_weekday"], r["hour_of_day"])] += r["y"]
-        fallback_counts[(r["zone_code"], r["is_weekday"], r["hour_of_day"])] += 1
-
-    # Evaluate on held-out Weeks 7-8 split
-    y_true, y_pred, y_naive = [], [], []
-    for r in test_rows:
-        is_rainy = 1 if r["rain_mm"] > 2.0 else 0
-        key = (r["zone_code"], r["is_weekday"], r["is_market_day"], r["hour_of_day"], is_rainy)
-        fkey = (r["zone_code"], r["is_weekday"], r["hour_of_day"])
-        if bucket_counts[key] >= 2:
-            cell_mean = bucket_sums[key] / bucket_counts[key]
-        else:
-            cell_mean = fallback_sums[fkey] / max(1, fallback_counts[fkey])
-            if is_rainy and cell_mean > 0:
-                cell_mean = cell_mean * 1.15 + 2.0
-        pred = 0.85 * cell_mean + 0.10 * r["lag_prev_week_same_hour"] + 0.05 * r["rolling_3h_mean"]
-        if cell_mean < 0.5:
-            pred = 0.0
-        y_true.append(r["y"])
-        y_pred.append(max(0.0, round(pred, 2)))
-        y_naive.append(r["lag_prev_week_same_hour"])
-
-    n_test = max(1, len(y_true))
-    abs_err = [abs(yt - yp) for yt, yp in zip(y_true, y_pred)]
-    sq_err = [(yt - yp) ** 2 for yt, yp in zip(y_true, y_pred)]
-    naive_err = [abs(yt - yn) for yt, yn in zip(y_true, y_naive)]
-
-    mae_model = sum(abs_err) / n_test
-    mae_naive = max(1e-6, sum(naive_err) / n_test)
-    mase = round(mae_model / mae_naive, 4)
-    rmse = round(math.sqrt(sum(sq_err) / n_test), 4)
-    wmape = round((sum(abs_err) / max(1e-6, sum(y_true))) * 100.0, 2)
-    active_apes = [abs(yt - yp) / yt for yt, yp in zip(y_true, y_pred) if yt >= 1.0]
-    nonzero_mape = round((sum(active_apes) / max(1, len(active_apes))) * 100.0, 2)
-
-    # Forecast for current Asia/Manila hour & weather
     is_rainy_now = 1 if rain_mm > 2.0 else 0
     predictions = {}
-    for code, _, _ in ZONES:
-        key = (code, is_weekday, is_market_day, hour_ph, is_rainy_now)
-        fkey = (code, is_weekday, hour_ph)
-        if bucket_counts[key] >= 2:
+    for code, _, _ in zones:
+        key = (code, is_weekday, hour_ph)
+        if bucket_counts[key] > 0:
             val = bucket_sums[key] / bucket_counts[key]
-        elif fallback_counts[fkey] > 0:
-            val = fallback_sums[fkey] / fallback_counts[fkey]
             if is_rainy_now and val > 0:
-                val = val * 1.15 + 2.0
+                val = val * 1.15
         else:
-            # Off-hours (outside 06:00-18:00 pilot window): low baseline scaled by rain
-            val = 1.5 if is_rainy_now else 0.0
+            val = 0.0
         predictions[code] = round(max(0.0, val), 1)
+
+    # Evaluate only once there are enough multi-day zone-hour buckets to compare against naive lag
+    y_true, y_pred, y_naive = [], [], []
+    ordered_buckets = sorted(zone_date_hour_counts.items(), key=lambda x: (x[0][0], x[0][1], x[0][2]))
+    prev_by_zone_hour = {}
+    for (code, day, hr), cnt in ordered_buckets:
+        wd = 1 if day.weekday() < 5 else 0
+        key = (code, wd, hr)
+        if (code, hr) in prev_by_zone_hour and bucket_counts[key] >= 2:
+            mean_val = bucket_sums[key] / bucket_counts[key]
+            y_true.append(float(cnt))
+            y_pred.append(round(mean_val, 2))
+            y_naive.append(float(prev_by_zone_hour[(code, hr)]))
+        prev_by_zone_hour[(code, hr)] = cnt
+
+    if len(y_true) >= 10:
+        n_test = len(y_true)
+        abs_err = [abs(yt - yp) for yt, yp in zip(y_true, y_pred)]
+        sq_err = [(yt - yp) ** 2 for yt, yp in zip(y_true, y_pred)]
+        naive_err = [abs(yt - yn) for yt, yn in zip(y_true, y_naive)]
+        mae_model = sum(abs_err) / n_test
+        mae_naive = max(1e-6, sum(naive_err) / n_test)
+        mase = round(mae_model / mae_naive, 4)
+        rmse = round(math.sqrt(sum(sq_err) / n_test), 4)
+        wmape = round((sum(abs_err) / max(1e-6, sum(y_true))) * 100.0, 2)
+        active_apes = [abs(yt - yp) / yt for yt, yp in zip(y_true, y_pred) if yt >= 1.0]
+        nonzero_mape = round((sum(active_apes) / max(1, len(active_apes))) * 100.0, 2)
+    else:
+        mase, rmse, wmape, nonzero_mape = 0.0, 0.0, 0.0, 0.0
 
     metrics = {
         "mase": mase,
         "rmse": rmse,
         "wmape_percent": wmape,
         "nonzero_mape_percent": nonzero_mape,
-        "training_records": len(train_rows),
+        "training_records": len(zone_date_hour_counts),
     }
     return predictions, metrics
 
@@ -234,27 +227,20 @@ def main():
     now_ph = datetime.now(PH_TZ)
     hour_ph = now_ph.hour
     is_weekday = 1 if now_ph.weekday() < 5 else 0
-    # Wed (2), Sat (5), Sun (6) are peak Laoag public market days
-    is_market_day = 1 if now_ph.weekday() in (2, 5, 6) else 0
 
     temp_c, rain_mm = fetch_laoag_weather()
     active_zones = fetch_active_zones(supabase_url, service_key)
-    live_1h, total_live_trips = fetch_live_trips(supabase_url, service_key, active_zones)
+    live_1h, parsed_trips, total_live_trips = fetch_live_trips(supabase_url, service_key, active_zones)
 
-    csv_path = os.path.join(
-        os.path.dirname(os.path.abspath(__file__)),
-        "pasada_norte_zone_hour_dataset_6720.csv",
-    )
-    predictions, metrics = train_evaluate_and_predict(
-        csv_path, hour_ph, is_weekday, is_market_day, rain_mm
+    predictions, metrics = train_evaluate_and_predict_live(
+        parsed_trips, active_zones, hour_ph, is_weekday, rain_mm
     )
 
     now_iso = datetime.now(timezone.utc).isoformat()
     forecast_rows = []
     for code, name, _ in active_zones:
-        # Blend ML forecast with live 1-hour observed requests when live trips exist
         base_pred = predictions.get(code, 0.0)
-        blended = base_pred if total_live_trips == 0 else round(
+        blended = 0.0 if total_live_trips == 0 else round(
             0.70 * base_pred + 0.30 * live_1h[code], 1
         )
         forecast_rows.append(
@@ -265,7 +251,7 @@ def main():
                 "predicted_demand": blended,
                 "live_1h_requests": live_1h[code],
                 "weather_rain_mm": round(rain_mm, 2),
-                "model_version": "spatiotemporal-v1",
+                "model_version": "live-only-v1",
                 "updated_at": now_iso,
             }
         )
@@ -284,7 +270,7 @@ def main():
                 "nonzero_mape_percent": metrics["nonzero_mape_percent"],
                 "total_live_trips": total_live_trips,
                 "training_records": metrics["training_records"],
-                "data_source": "github_actions_hourly_sync",
+                "data_source": "live_supabase_only",
                 "updated_at": now_iso,
             }
         ],

@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:math';
 import 'package:flutter/material.dart';
 import 'package:flutter_map/flutter_map.dart';
+import 'package:geolocator/geolocator.dart';
 import 'package:latlong2/latlong.dart';
 import 'package:url_launcher/url_launcher.dart';
 import '../../../core/services/driver_stats_service.dart';
@@ -32,6 +33,7 @@ class DriverActiveTripScreen extends StatefulWidget {
   final double discountedFare;
   final String paymentMethod;
   final bool initialSheetExpanded;
+  final LatLng? initialDriverLocation;
 
   const DriverActiveTripScreen({
     super.key,
@@ -56,6 +58,7 @@ class DriverActiveTripScreen extends StatefulWidget {
     this.discountedFare = 16.00,
     this.paymentMethod = 'CASH TO COLLECT',
     this.initialSheetExpanded = false,
+    this.initialDriverLocation,
   });
 
   @override
@@ -93,18 +96,19 @@ class _DriverActiveTripScreenState extends State<DriverActiveTripScreen>
     return points;
   }
 
-  // Periodic telemetry timer
+  // Periodic telemetry timer & live hardware GPS subscription
   Timer? _telemetryTimer;
+  StreamSubscription<Position>? _gpsSub;
+  double _currentHeading = 0.0;
 
-  // Driving simulation and auto-follow state (RA 10913 Anti-Distracted Driving Hands-Free HUD)
-  Timer? _navigationTimer;
+  // Auto-follow and reroute state (RA 10913 Anti-Distracted Driving Hands-Free HUD)
   int _currentPolylineIndex = 0;
   bool _isAutoFollowLocked = true;
   Timer? _autoFollowResumeTimer;
   bool _isOffRoute = false;
   bool _isRerouting = false;
   String _rerouteBannerMessage = '';
-  // Driver simulated live position
+  // Driver live GPS position
   late LatLng _currentDriverLocation;
   List<LatLng> _currentRoutePolyline = [];
 
@@ -181,7 +185,7 @@ class _DriverActiveTripScreenState extends State<DriverActiveTripScreen>
       if (!mounted) return;
       final stage = (payload['stage'] ?? '').toString();
       if (stage == 'canceled_by_passenger') {
-        _navigationTimer?.cancel();
+        _gpsSub?.cancel();
         _telemetryTimer?.cancel();
         _activeCallTimer?.cancel();
         final reason = (payload['reason'] ?? 'Change in plans').toString();
@@ -197,20 +201,18 @@ class _DriverActiveTripScreenState extends State<DriverActiveTripScreen>
             .popUntil((route) => route.isFirst);
       }
     });
-    // Driver starts on downtown street grid ~300 meters away from market
-    _currentDriverLocation = LatLng(
-      widget.pickupPoint.latitude + 0.0024,
-      widget.pickupPoint.longitude - 0.0020,
-    );
+    _currentDriverLocation =
+        widget.initialDriverLocation ?? LocationService.cachedUserHomeLocation.latLng;
     _buildStageRoute();
+    _startRealGpsTracking();
 
-    // Broadcast GPS telemetry every 4 seconds to Supabase
+    // Broadcast real GPS telemetry every 4 seconds to Supabase
     _telemetryTimer = Timer.periodic(const Duration(seconds: 4), (_) {
       SupabaseService.broadcastDriverTelemetry(
         rideId: 'ACTIVE_RIDE_${widget.driverName.hashCode.abs()}',
         latitude: _currentDriverLocation.latitude,
         longitude: _currentDriverLocation.longitude,
-        heading: 45.0,
+        heading: _currentHeading,
         stage: _currentStage.name,
       );
     });
@@ -224,7 +226,7 @@ class _DriverActiveTripScreenState extends State<DriverActiveTripScreen>
     _activeCallTimer?.cancel();
     _activeModalCallSub?.cancel();
     _telemetryTimer?.cancel();
-    _navigationTimer?.cancel();
+    _gpsSub?.cancel();
     _autoFollowResumeTimer?.cancel();
     super.dispose();
   }
@@ -337,76 +339,118 @@ class _DriverActiveTripScreenState extends State<DriverActiveTripScreen>
     }
   }
 
-  void _startNavigationDrive() {
-    _navigationTimer?.cancel();
-    if (_currentStage == DriverTripStage.arrivedAtPickup ||
-        _currentStage == DriverTripStage.tripCompleted) {
+  void _startRealGpsTracking() {
+    unawaited(_refreshInitialDriverGps());
+    try {
+      _gpsSub?.cancel();
+      _gpsSub = Geolocator.getPositionStream(
+        locationSettings: const LocationSettings(
+          accuracy: LocationAccuracy.high,
+          distanceFilter: 5,
+        ),
+      ).listen(_onDriverGpsPosition, onError: (_) {});
+    } catch (_) {}
+  }
+
+  Future<void> _refreshInitialDriverGps() async {
+    if (widget.initialDriverLocation != null) return;
+    final pos = await LocationService.getCurrentValidGpsPosition();
+    if (mounted &&
+        pos != null &&
+        LocationService.isWithinServiceArea(pos.latitude, pos.longitude)) {
+      _onDriverGpsPosition(pos);
+    }
+  }
+
+  int _findNearestRouteIndex(List<LatLng> path, LatLng pos) {
+    if (path.isEmpty) return 0;
+    int best = 0;
+    double bestDistSq = double.infinity;
+    for (int i = 0; i < path.length; i++) {
+      final dLat = path[i].latitude - pos.latitude;
+      final dLng = path[i].longitude - pos.longitude;
+      final dSq = dLat * dLat + dLng * dLng;
+      if (dSq < bestDistSq) {
+        bestDistSq = dSq;
+        best = i;
+      }
+    }
+    return best;
+  }
+
+  void _onDriverGpsPosition(Position pos) {
+    if (!mounted ||
+        !LocationService.isWithinServiceArea(pos.latitude, pos.longitude)) {
       return;
     }
-    if (_currentRoutePolyline.isEmpty) return;
-
-    // Advance smoothly across ~25 steps, pausing 2 steps before the pin until driver slides confirmation
-    final int stepIncrement = max(1, (_currentRoutePolyline.length / 25).ceil());
-    final int maxAutoIndex = _currentRoutePolyline.length > 3
-        ? _currentRoutePolyline.length - 3
-        : max(0, _currentRoutePolyline.length - 1);
-
-    _navigationTimer = Timer.periodic(const Duration(milliseconds: 650), (timer) {
-      if (!mounted) {
-        timer.cancel();
-        return;
+    final nextPos = LatLng(pos.latitude, pos.longitude);
+    setState(() {
+      _currentDriverLocation = nextPos;
+      if (pos.heading.isFinite && pos.heading >= 0) {
+        _currentHeading = pos.heading;
       }
-      if (_isRerouting) return;
+      if (_currentRoutePolyline.isNotEmpty) {
+        _currentPolylineIndex =
+            _findNearestRouteIndex(_currentRoutePolyline, nextPos);
+      }
+    });
 
-      if (_currentPolylineIndex < maxAutoIndex) {
-        setState(() {
-          _currentPolylineIndex = min(
-            maxAutoIndex,
-            _currentPolylineIndex + stepIncrement,
-          );
-          _currentDriverLocation = _currentRoutePolyline[_currentPolylineIndex];
-        });
+    if (_isAutoFollowLocked) {
+      try {
+        _mapController.move(_currentDriverLocation, _navigationZoom);
+      } catch (_) {}
+    }
 
-        final targetLatLng = _currentStage == DriverTripStage.enRouteToPickup
-            ? widget.pickupPoint.latLng
-            : widget.dropoffPoint.latLng;
-        final remainingMeters = (LocationService.calculateDistanceInKm(
-                  _currentDriverLocation.latitude,
-                  _currentDriverLocation.longitude,
-                  targetLatLng.latitude,
-                  targetLatLng.longitude,
-                ) *
-                1000)
-            .round()
-            .clamp(35, 50000);
-        SupabaseService.broadcastTripStageUpdate(
-          stage: _currentStage == DriverTripStage.enRouteToPickup
-              ? 'driver_en_route_telemetry'
-              : 'driver_in_transit_telemetry',
-          driverName: widget.driverName,
-          lat: _currentDriverLocation.latitude,
-          lng: _currentDriverLocation.longitude,
-          reason: remainingMeters.toString(),
-        );
+    if (_currentStage == DriverTripStage.enRouteToPickup ||
+        _currentStage == DriverTripStage.inTransitToDropoff) {
+      final targetLatLng = _currentStage == DriverTripStage.enRouteToPickup
+          ? widget.pickupPoint.latLng
+          : widget.dropoffPoint.latLng;
+      final remainingMeters = (LocationService.calculateDistanceInKm(
+                _currentDriverLocation.latitude,
+                _currentDriverLocation.longitude,
+                targetLatLng.latitude,
+                targetLatLng.longitude,
+              ) *
+              1000)
+          .round()
+          .clamp(0, 50000);
+      SupabaseService.broadcastTripStageUpdate(
+        stage: _currentStage == DriverTripStage.enRouteToPickup
+            ? 'driver_en_route_telemetry'
+            : 'driver_in_transit_telemetry',
+        driverName: widget.driverName,
+        lat: _currentDriverLocation.latitude,
+        lng: _currentDriverLocation.longitude,
+        reason: remainingMeters.toString(),
+      );
 
-        // 1. AUTO-FOLLOW CAMERA: Automatically glides the camera hands-free
-        if (_isAutoFollowLocked) {
-          _mapController.move(_currentDriverLocation, _navigationZoom);
-        }
-
-        // 3. AUTO-ROUTE SENTINEL: Detect if vehicle strays off-route (> 38m)
+      if (_currentRoutePolyline.length >= 2 && !_isRerouting) {
         final offRouteDist = LocationService.distanceToPolylineMeters(
           _currentDriverLocation,
           _currentRoutePolyline,
         );
-        if (offRouteDist > 38.0 && !_isRerouting) {
-          _triggerDynamicReroute(reason: 'Road repair or detour detected');
+        if (offRouteDist > 38.0) {
+          _triggerDynamicReroute(reason: 'Detour detected');
         }
-      } else {
-        timer.cancel();
-        // Wait for the driver to manually slide "SLIDE WHEN ARRIVED AT PICKUP" or "SLIDE TO COMPLETE TRIP"
       }
-    });
+    } else if (_currentStage == DriverTripStage.returningToPila) {
+      final targetTerminal = _returnTerminal ?? _getReturnTerminal();
+      final distToTerminal = LocationService.calculateDistanceInKm(
+            _currentDriverLocation.latitude,
+            _currentDriverLocation.longitude,
+            targetTerminal.centerPoint.latitude,
+            targetTerminal.centerPoint.longitude,
+          ) *
+          1000.0;
+      if (distToTerminal <= targetTerminal.radiusMeters) {
+        _onArrivedAtPila(targetTerminal, distToTerminal);
+      }
+    }
+  }
+
+  void _startNavigationDrive() {
+    // Live hardware GPS stream (_gpsSub) drives position updates; no simulation timer.
   }
 
   Future<void> _triggerDynamicReroute({String reason = 'Traffic or road obstruction'}) async {
@@ -462,10 +506,8 @@ class _DriverActiveTripScreenState extends State<DriverActiveTripScreen>
   void _onSlideActionTriggered() {
     setState(() {
       if (_currentStage == DriverTripStage.enRouteToPickup) {
-        _navigationTimer?.cancel();
         _currentStage = DriverTripStage.arrivedAtPickup;
         _isSheetExpanded = true; // Slides up when arrived at pickup waiting for passenger
-        _currentDriverLocation = widget.pickupPoint.latLng;
         _buildStageRoute();
       } else if (_currentStage == DriverTripStage.arrivedAtPickup) {
         _currentStage = DriverTripStage.inTransitToDropoff;
@@ -473,7 +515,6 @@ class _DriverActiveTripScreenState extends State<DriverActiveTripScreen>
         _buildStageRoute();
         _mapController.move(_currentDriverLocation, _navigationZoom);
       } else if (_currentStage == DriverTripStage.inTransitToDropoff) {
-        _navigationTimer?.cancel();
         _currentStage = DriverTripStage.tripCompleted;
         _isSheetExpanded = true;
         _showFareSettlementModal();
@@ -1434,7 +1475,6 @@ class _DriverActiveTripScreenState extends State<DriverActiveTripScreen>
   }
 
   void _startReturnToPilaRoute() async {
-    _navigationTimer?.cancel();
     final targetTerminal = _getReturnTerminal();
 
     final distInitialKm = LocationService.calculateDistanceInKm(
@@ -1454,7 +1494,7 @@ class _DriverActiveTripScreenState extends State<DriverActiveTripScreen>
     final origin = LocationPoint(
       latitude: _currentDriverLocation.latitude,
       longitude: _currentDriverLocation.longitude,
-      name: 'Dropoff Location',
+      name: 'Current Driver Location',
     );
     final destination = LocationPoint(
       latitude: targetTerminal.centerPoint.latitude,
@@ -1462,7 +1502,6 @@ class _DriverActiveTripScreenState extends State<DriverActiveTripScreen>
       name: targetTerminal.name,
     );
 
-    // 1. Immediately provide guaranteed street-grid points so polyline is never empty or static
     final midLng = (origin.longitude + destination.longitude) / 2;
     final fallbackPoints = [
       origin.latLng,
@@ -1478,7 +1517,6 @@ class _DriverActiveTripScreenState extends State<DriverActiveTripScreen>
 
     _mapController.move(_currentDriverLocation, _navigationZoom);
 
-    // 2. Asynchronously fetch full turn-by-turn road geometry from routing service
     try {
       final routeRes = await LocationService.fetchRoadRoute(origin, destination);
       if (mounted && routeRes.polylinePoints.length >= 2) {
@@ -1488,55 +1526,13 @@ class _DriverActiveTripScreenState extends State<DriverActiveTripScreen>
         });
       }
     } catch (_) {}
-
-    // 3. Start smooth drive simulation across ~22 steps to the TODA terminal
-    _navigationTimer?.cancel();
-    final int stepIncrement = max(1, (_currentRoutePolyline.length / 22).ceil());
-
-    _navigationTimer = Timer.periodic(const Duration(milliseconds: 650), (timer) {
-      if (!mounted) {
-        timer.cancel();
-        return;
-      }
-
-      if (_currentPolylineIndex < _currentRoutePolyline.length - 1) {
-        setState(() {
-          _currentPolylineIndex = min(
-            _currentRoutePolyline.length - 1,
-            _currentPolylineIndex + stepIncrement,
-          );
-          _currentDriverLocation = _currentRoutePolyline[_currentPolylineIndex];
-        });
-
-        if (_isAutoFollowLocked) {
-          _mapController.move(_currentDriverLocation, _navigationZoom);
-        }
-
-        final distToTerminal = LocationService.calculateDistanceInKm(
-          _currentDriverLocation.latitude,
-          _currentDriverLocation.longitude,
-          targetTerminal.centerPoint.latitude,
-          targetTerminal.centerPoint.longitude,
-        ) * 1000.0;
-
-        // Geofence check: When vehicle is within terminal radius (<= 25m)
-        if (distToTerminal <= targetTerminal.radiusMeters) {
-          timer.cancel();
-          _onArrivedAtPila(targetTerminal, distToTerminal);
-        }
-      } else {
-        timer.cancel();
-        _onArrivedAtPila(targetTerminal, 0.0);
-      }
-    });
   }
 
   void _onArrivedAtPila(TodaTerminal terminal, double distMeters) async {
-    _navigationTimer?.cancel();
     final int assignedRank = TodaQueueService.enqueueDriverAtTail(
       terminal.id,
       widget.driverName,
-      '#0042',
+      DriverStatsService.bodyNumber,
     );
     setState(() {
       _currentDriverLocation = terminal.centerPoint.latLng;
@@ -1883,7 +1879,7 @@ class _DriverActiveTripScreenState extends State<DriverActiveTripScreen>
           ),
           ElevatedButton(
             onPressed: () {
-              _navigationTimer?.cancel();
+              _gpsSub?.cancel();
               _telemetryTimer?.cancel();
               SupabaseService.broadcastTripStageUpdate(
                 stage: 'canceled_by_driver',
@@ -2880,19 +2876,16 @@ class _DriverActiveTripScreenState extends State<DriverActiveTripScreen>
         SizedBox(
           width: double.infinity,
           height: 48,
-          child: ElevatedButton.icon(
-            onPressed: () {
-              _onArrivedAtPila(term, 0.0);
-            },
-            style: ElevatedButton.styleFrom(
-              backgroundColor: AppTheme.accentEmerald,
-              foregroundColor: Colors.white,
+          child: OutlinedButton.icon(
+            onPressed: () => Navigator.pop(context, true),
+            style: OutlinedButton.styleFrom(
+              foregroundColor: AppTheme.primarySlate,
+              side: BorderSide(color: Colors.grey.shade300),
               shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(24)),
-              elevation: 0,
             ),
-            icon: const Icon(Icons.near_me_rounded, size: 18),
+            icon: const Icon(Icons.map_rounded, size: 18),
             label: const Text(
-              'ENTER PILA NOW (FAST-FORWARD)',
+              'BACK TO DUTY MAP',
               style: TextStyle(fontWeight: FontWeight.w800, fontSize: 13.5),
             ),
           ),
@@ -2932,19 +2925,16 @@ class _DriverActiveTripScreenState extends State<DriverActiveTripScreen>
         SizedBox(
           width: double.infinity,
           height: 44,
-          child: ElevatedButton.icon(
-            onPressed: () {
-              _onArrivedAtPila(term, 0.0);
-            },
-            style: ElevatedButton.styleFrom(
-              backgroundColor: AppTheme.accentEmerald,
-              foregroundColor: Colors.white,
+          child: OutlinedButton.icon(
+            onPressed: () => Navigator.pop(context, true),
+            style: OutlinedButton.styleFrom(
+              foregroundColor: AppTheme.primarySlate,
+              side: BorderSide(color: Colors.grey.shade300),
               shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(22)),
-              elevation: 0,
             ),
-            icon: const Icon(Icons.near_me_rounded, size: 16),
+            icon: const Icon(Icons.map_rounded, size: 16),
             label: const Text(
-              'ENTER PILA NOW (FAST-FORWARD)',
+              'BACK TO DUTY MAP',
               style: TextStyle(fontWeight: FontWeight.w800, fontSize: 13),
             ),
           ),

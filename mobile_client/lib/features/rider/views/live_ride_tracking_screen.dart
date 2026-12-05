@@ -96,20 +96,20 @@ class _LiveRideTrackingScreenState extends State<LiveRideTrackingScreen>
   final Set<String> _selectedLowRatingReasons = <String>{};
   bool _showLowRatingError = false;
 
-  // Verified Driver & Vehicle Documentation Data (Matched from Rank #1 TODA Pila)
-  final Map<String, String> _matchedDriver = {
-    'name': 'Manong Danilo "Danny" Pascua',
-    'rating': '4.9',
-    'rideOrders': '1,420',
-    'yearsExp': '6',
-    'memberSince': 'Jan 15, 2021',
-    'toda': 'Laoag Central & San Jose TODA • Rank #1 Pila',
-    'bodyNumber': 'MTOP #0418',
-    'plateNumber': 'IN-4829',
-    'phone': '+63 917 840 2291',
-    'vehicleModel': 'Honda TMX 125 Alpha Tricycle',
-    'color': 'Emerald Green & White Sidecar',
-    'vehicleHeadline': 'Honda TMX 125 Tricycle, Green • Body #0418',
+  // Verified Driver & Vehicle Documentation Data (populated live from ride_accepted)
+  late final Map<String, String> _matchedDriver = {
+    'name': 'Assigned Driver',
+    'rating': '5.0',
+    'rideOrders': '0',
+    'yearsExp': '1',
+    'memberSince': 'PasadaNorte Verified',
+    'toda': 'PasadaNorte TODA',
+    'bodyNumber': '',
+    'plateNumber': '',
+    'phone': widget.autoAcceptForTesting ? '+63 917 840 2291' : '',
+    'vehicleModel': 'PasadaNorte Tricycle',
+    'color': 'Laoag City TODA',
+    'vehicleHeadline': 'PasadaNorte Tricycle',
     'verifiedBadge': '1:1 Biometric & 4-Angle Vehicle Verified',
   };
 
@@ -170,10 +170,18 @@ class _LiveRideTrackingScreenState extends State<LiveRideTrackingScreen>
             _matchedDriver['toda'] = payload['toda'] as String;
           }
           if (payload['driver_lat'] != null && payload['driver_lng'] != null) {
-            _tricycleLivePos = LatLng(
-              (payload['driver_lat'] as num).toDouble(),
-              (payload['driver_lng'] as num).toDouble(),
+            final dLat = (payload['driver_lat'] as num).toDouble();
+            final dLng = (payload['driver_lng'] as num).toDouble();
+            _tricycleLivePos = LatLng(dLat, dLng);
+            final distKm = LocationService.calculateDistanceInKm(
+              dLat,
+              dLng,
+              widget.pickupPoint.latitude,
+              widget.pickupPoint.longitude,
             );
+            _distanceToPassengerMeters = (distKm * 1000.0).clamp(0.0, 50000.0);
+            _etaToPassengerMinutes = max(1, (distKm / 0.30).ceil());
+            unawaited(_refreshApproachPathFromRealDriver(dLat, dLng));
           }
           _beginDriverApproachPhase();
         }
@@ -250,7 +258,7 @@ class _LiveRideTrackingScreenState extends State<LiveRideTrackingScreen>
             _etaToPassengerMinutes = 0;
           });
           SystemNotificationService.showDriverArrivedNotification(
-            driverName: _matchedDriver['name'] ?? 'Eduardo Castro',
+            driverName: _matchedDriver['name'] ?? 'Assigned Driver',
             pickupLocation: widget.pickupPoint.name,
           );
         } else if (stage == 'inTransitToDropoff') {
@@ -347,6 +355,36 @@ class _LiveRideTrackingScreenState extends State<LiveRideTrackingScreen>
     return _tricycleBearingRadians;
   }
 
+  Future<void> _refreshApproachPathFromRealDriver(
+    double driverLat,
+    double driverLng,
+  ) async {
+    try {
+      final driverOrigin = LocationPoint(
+        name: 'Driver Location',
+        latitude: driverLat,
+        longitude: driverLng,
+        zoneCode: 'TODA',
+      );
+      final route = await LocationService.fetchRoadRoute(
+        driverOrigin,
+        widget.pickupPoint,
+      );
+      if (!mounted) return;
+      if (route.polylinePoints.length >= 2) {
+        setState(() {
+          _tricycleApproachPath = route.polylinePoints;
+          _currentApproachIndex = 0;
+          _tricycleBearingRadians =
+              _computeForwardBearingOnPath(_tricycleApproachPath, 0);
+          _distanceToPassengerMeters =
+              (route.distanceKm * 1000.0).clamp(0.0, 50000.0);
+          _etaToPassengerMinutes = max(1, route.durationMinutes);
+        });
+      }
+    } catch (_) {}
+  }
+
   Future<void> _prepareRoutesAndStartDispatch() async {
     final todaStartPoint = LocationPoint(
       name: 'Laoag TODA Terminal Dispatch Point',
@@ -435,14 +473,20 @@ class _LiveRideTrackingScreenState extends State<LiveRideTrackingScreen>
     // Immediate ring noise and vibration alert when driver accepts
     SoundAlertService.playDispatchOfferChime();
     SystemNotificationService.showDriverAcceptedNotification(
-      driverName: _matchedDriver['name'] ?? 'Eduardo Castro',
-      bodyNumber: _matchedDriver['bodyNumber'] ?? '0042',
+      driverName: _matchedDriver['name'] ?? 'Assigned Driver',
+      bodyNumber: _matchedDriver['bodyNumber'] ?? '',
     );
 
     _riderAcceptedPromptTimer?.cancel();
     _riderAcceptedPromptTimer = Timer(const Duration(seconds: 3), () {
       _dismissRiderAcceptedPrompt();
     });
+
+    if (!widget.autoAcceptForTesting) {
+      // Live mode: tricycle marker moves only on real driver GPS telemetry updates.
+      _followDriverApproach();
+      return;
+    }
 
     final double initialDistMeters =
         _distanceToPassengerMeters > 0 ? _distanceToPassengerMeters : 400;
@@ -491,7 +535,6 @@ class _LiveRideTrackingScreenState extends State<LiveRideTrackingScreen>
       } else {
         timer.cancel();
         // In automated tests (autoAcceptForTesting), fast-forward to Phase 2.
-        // In live usage, wait for the Driver to slide "SLIDE WHEN ARRIVED AT PICKUP" and "SLIDE TO START TRIP".
         if (widget.autoAcceptForTesting) {
           _beginHeadingToDestinationPhase();
         }
@@ -532,7 +575,12 @@ class _LiveRideTrackingScreenState extends State<LiveRideTrackingScreen>
       }
     });
 
-    // Advance along the road polyline so the passenger sees live distance/ETA countdown to their destination
+    if (!widget.autoAcceptForTesting) {
+      // Live mode: wait for real driver GPS telemetry and tripCompleted stage updates.
+      return;
+    }
+
+    // Automated tests only: advance along the road polyline
     final int stepIncrement =
         max(1, (_destinationRoutePath.length / 25).ceil());
     final int maxDestIndex = widget.autoAcceptForTesting
@@ -576,8 +624,6 @@ class _LiveRideTrackingScreenState extends State<LiveRideTrackingScreen>
         _followActiveDestinationJourney();
       } else {
         timer.cancel();
-        // In automated tests (autoAcceptForTesting), fast-forward to Phase 3.
-        // In live usage, wait for the Driver to slide "SLIDE TO COMPLETE TRIP".
         if (widget.autoAcceptForTesting) {
           _triggerArrivedAtDestinationPhase();
         }
@@ -618,9 +664,9 @@ class _LiveRideTrackingScreenState extends State<LiveRideTrackingScreen>
           paymentMethod: 'Cash (Pay Driver Directly)',
           transactionId: 'TRX${nowMs.toString().substring(4)}',
           bookingId: 'BKG${nowMs.toString().substring(6)}',
-          driverName: _matchedDriver['name'] ?? 'Eduardo Castro',
+          driverName: _matchedDriver['name'] ?? 'Assigned Driver',
           driverVehicle:
-              _matchedDriver['vehicleHeadline'] ?? 'Honda TMX 125 • TODA-01',
+              _matchedDriver['vehicleHeadline'] ?? 'PasadaNorte Tricycle',
           isDelivery: widget.deliveryNotes.trim().isNotEmpty,
           packageDescription: widget.deliveryNotes.trim().isNotEmpty
               ? widget.deliveryNotes.trim()
@@ -928,9 +974,9 @@ class _LiveRideTrackingScreenState extends State<LiveRideTrackingScreen>
                 paymentMethod: 'Cash (Pay Driver Directly)',
                 transactionId: 'TRX${nowMs.toString().substring(4)}',
                 bookingId: 'BKG${nowMs.toString().substring(6)}',
-                driverName: _matchedDriver['name'] ?? 'Eduardo Castro',
+                driverName: _matchedDriver['name'] ?? 'Assigned Driver',
                 driverVehicle: _matchedDriver['vehicleHeadline'] ??
-                    'Honda TMX 125 • TODA-01',
+                    'PasadaNorte Tricycle',
               ),
             );
             SupabaseService.broadcastTripStageUpdate(

@@ -31,9 +31,9 @@ class _WelcomeOnboardingScreenState extends State<WelcomeOnboardingScreen> {
           "Get ready to experience hassle-free transportation. We've got everything you need to travel with ease. Book your next Laoag City ride in seconds.",
     },
     {
-      'title': 'Choose Your Ride -\nTailored to Your Needs',
+      'title': 'Verified TODA Tricycles -\nRide or PasaDeliver',
       'subtitle':
-          'Select your preferred mode of transportation - motorbike / scooter, or car - and order a ride with just a few taps.',
+          'Book a point-to-point tricycle ride or send parcels with PasaDeliver, dispatched fairly from Digital Pila terminal queues.',
     },
     {
       'title': 'Secure Payments &\nTransparent Ordinance Fares',

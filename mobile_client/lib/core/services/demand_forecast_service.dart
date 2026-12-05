@@ -40,10 +40,10 @@ class DemandZoneForecast {
     required this.radiusMeters,
     required this.predictedRequestsPerHour,
     required this.baselineLastWeekRequests,
-    this.mase = 0.74,
-    this.rmse = 2.18,
-    this.wmapePercent = 10.8,
-    this.nonZeroMapePercent = 11.4,
+    this.mase = 0.0,
+    this.rmse = 0.0,
+    this.wmapePercent = 0.0,
+    this.nonZeroMapePercent = 0.0,
   });
 
   // Case study k-anonymity rule (Pasada_Norte_Revised_4, Objective 3):
@@ -86,41 +86,16 @@ class DemandForecastService {
   // • Evaluated via MASE (< 1.0), RMSE, Volume-Weighted MAPE (WMAPE <= 20%), and subset MAPE on active hours (>= 1 trip)
   //   (Hyndman et al., 2026; Chen et al., 2024).
   static const int totalZones = 10;
-  static const int totalZoneHourRecords = 6720;
-  static const int trainingZoneHourRecords = 5040;
-  static const int testZoneHourRecords = 1680;
-  static const double modelMase = 0.74;
-  static const double modelRmse = 2.18;
-  static const double modelWmapePercent = 10.8;
-  static const double modelNonZeroMapePercent = 11.4;
+  static const int totalZoneHourRecords = 0;
+  static const int trainingZoneHourRecords = 0;
+  static const int testZoneHourRecords = 0;
+  static const double modelMase = 0.0;
+  static const double modelRmse = 0.0;
+  static const double modelWmapePercent = 0.0;
+  static const double modelNonZeroMapePercent = 0.0;
 
-  // Live Month-1 Trip Logger (Version 0.1) records for Objective 3 demonstration
-  static final List<FieldTripLogEntry> fieldTripLogs = [
-    FieldTripLogEntry(
-      id: 'LOG-v01-001',
-      originZoneCode: 'Z01',
-      originZoneName: 'Laoag Central Terminal & Public Market',
-      passengerCount: 2,
-      timestamp: DateTime.now().subtract(const Duration(minutes: 12)),
-      sourceType: 'Month-1 Digital Logger (v0.1)',
-    ),
-    FieldTripLogEntry(
-      id: 'LOG-v01-002',
-      originZoneCode: 'Z05',
-      originZoneName: 'INCAT (Ilocos Norte College of Arts and Trades)',
-      passengerCount: 3,
-      timestamp: DateTime.now().subtract(const Duration(minutes: 29)),
-      sourceType: 'Month-1 Digital Logger (v0.1)',
-    ),
-    FieldTripLogEntry(
-      id: 'LOG-v01-003',
-      originZoneCode: 'Z02',
-      originZoneName: 'Mariano Marcos State University (MMSU Laoag)',
-      passengerCount: 2,
-      timestamp: DateTime.now().subtract(const Duration(minutes: 47)),
-      sourceType: 'TODA Paper Logbook (3-Point Verified)',
-    ),
-  ];
+  // Live Month-1 Trip Logger records (starts empty for real-user data collection)
+  static final List<FieldTripLogEntry> fieldTripLogs = [];
 
   static void recordMonthOneTripLog({
     required String originZoneCode,
@@ -213,8 +188,6 @@ class DemandForecastService {
     final List<DemandZoneForecast> results = [];
 
     for (final loc in zones) {
-      int predicted = _predictZoneDemand(loc.zoneCode, hourOfDay, isWeekday);
-      int baseline = predicted == 0 ? 0 : (predicted * 0.88).round();
       double radius = loc.zoneCode == 'Z01' || loc.zoneCode == 'Z08' ? 420.0 : 320.0;
 
       results.add(
@@ -223,8 +196,8 @@ class DemandForecastService {
           zoneName: loc.name,
           center: loc.latLng,
           radiusMeters: radius,
-          predictedRequestsPerHour: predicted,
-          baselineLastWeekRequests: baseline,
+          predictedRequestsPerHour: 0,
+          baselineLastWeekRequests: 0,
           mase: modelMase,
           rmse: modelRmse,
           wmapePercent: modelWmapePercent,
@@ -234,67 +207,5 @@ class DemandForecastService {
     }
 
     return results;
-  }
-
-  static int _predictZoneDemand(String zoneCode, int hour, bool isWeekday) {
-    final bool isMorningRush = hour >= 7 && hour <= 9;
-    final bool isLunchDismissal = hour >= 11 && hour <= 13;
-    final bool isAfternoonDismissal = hour >= 16 && hour <= 18;
-    final bool isOffPeakNight = hour < 6 || hour >= 20;
-
-    if (isOffPeakNight) {
-      if (zoneCode == 'Z01') return 7; // Central market early/late activity
-      if (zoneCode == 'Z04') return 6; // LCGH Hospital emergency shift change
-      if (zoneCode == 'Z10') return 0; // Zero-demand hour (y_t = 0) at Airport corridor
-      return 2; // < 5 requests -> suppressed on heatmap!
-    }
-
-    switch (zoneCode) {
-      case 'Z01': // Laoag Central Terminal & Public Market
-        if (isMorningRush) return 36;
-        if (isLunchDismissal) return 28;
-        if (isAfternoonDismissal) return 38;
-        return 22;
-      case 'Z02': // MMSU Laoag Campus
-        if (!isWeekday) return 4; // Suppressed on weekends (< 5)
-        if (isMorningRush) return 31;
-        if (isLunchDismissal) return 26;
-        if (isAfternoonDismissal) return 34;
-        return 14;
-      case 'Z03': // Laoag City Plaza & Sinking Bell Tower
-        if (isAfternoonDismissal) return 24;
-        if (isLunchDismissal) return 19;
-        return 15;
-      case 'Z04': // Laoag City General Hospital (LCGH)
-        if (isMorningRush) return 18;
-        return 12;
-      case 'Z05': // INCAT School Gate
-        if (!isWeekday) return 0; // Zero-demand hour on weekends (y_t = 0, handled by MASE/WMAPE)
-        if (isMorningRush) return 29;
-        if (isLunchDismissal) return 33;
-        if (isAfternoonDismissal) return 35;
-        return 11;
-      case 'Z06': // Provincial Capitol & Aurora Park
-        if (!isWeekday) return 8;
-        if (isMorningRush || isAfternoonDismissal) return 25;
-        return 14;
-      case 'Z07': // Northwestern University Corridor
-        if (!isWeekday) return 3;
-        if (isMorningRush || isAfternoonDismissal) return 23;
-        return 10;
-      case 'Z08': // Robinsons Place / Commercial Hub
-        if (isAfternoonDismissal || hour == 19) return 32;
-        if (isLunchDismissal) return 24;
-        return 16;
-      case 'Z09': // Gilbert Bridge & Bus Terminal
-        if (isMorningRush || isAfternoonDismissal) return 20;
-        return 9;
-      case 'Z10': // Laoag International Airport Corridor (Gabu)
-        if (hour == 8 || hour == 15) return 14; // Scheduled flight arrivals
-        if (hour == 11 || hour == 19) return 0; // Zero-demand hour between flights (y_t = 0)
-        return 3; // Otherwise < 5 -> suppressed for privacy!
-      default:
-        return 6;
-    }
   }
 }

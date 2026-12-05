@@ -1,5 +1,6 @@
 ﻿import 'dart:async';
 import 'package:flutter/material.dart';
+import '../../../core/services/location_service.dart';
 import '../../../core/services/system_notification_service.dart';
 import '../../../core/theme/app_theme.dart';
 import '../../fare/services/fare_calculator_service.dart';
@@ -35,6 +36,7 @@ class _PassengerServiceHubScreenState extends State<PassengerServiceHubScreen> {
   void initState() {
     super.initState();
     _currentIndex = widget.initialTabIndex;
+    unawaited(LocationService.warmUpDeviceGpsLocation());
     _notifTapSub =
         SystemNotificationService.onNotificationTap.listen(_handleNotificationTabSwitch);
     if (SystemNotificationService.pendingPayload != null) {

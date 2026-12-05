@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:flutter_map/flutter_map.dart';
+import 'package:geolocator/geolocator.dart';
 import 'package:latlong2/latlong.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import '../../../core/services/location_service.dart';
@@ -47,6 +48,8 @@ class _RiderMapBookingScreenState extends State<RiderMapBookingScreen> {
   int _estimatedDurationMinutes = 5;
   bool _isRouting = false;
   bool _isHybridSatellite = false;
+  bool _hasRealGpsFix = false;
+  StreamSubscription<Position>? _passengerGpsSub;
 
   void _returnToPasadaNorteHome() {
     Navigator.pushAndRemoveUntil(
@@ -65,14 +68,51 @@ class _RiderMapBookingScreenState extends State<RiderMapBookingScreen> {
     // Automatically pinpoint live GPS pickup location on map open
     WidgetsBinding.instance.addPostFrameCallback((_) async {
       await _useCurrentGpsForPickup(silent: true);
+      _startPassengerGpsStream();
       if (mounted && _dropoffPoint != null) {
         _updateRouteAndFare();
       }
     });
   }
 
+  void _startPassengerGpsStream() {
+    try {
+      _passengerGpsSub?.cancel();
+      _passengerGpsSub = Geolocator.getPositionStream(
+        locationSettings: const LocationSettings(
+          accuracy: LocationAccuracy.high,
+          distanceFilter: 8,
+        ),
+      ).listen((pos) {
+        if (!mounted ||
+            !LocationService.isWithinServiceArea(pos.latitude, pos.longitude)) {
+          return;
+        }
+        final isFirstFix = !_hasRealGpsFix;
+        _hasRealGpsFix = true;
+        final updated = LocationPoint(
+          latitude: pos.latitude,
+          longitude: pos.longitude,
+          name: _pickupPoint.name,
+          zoneCode: 'GPS',
+        );
+        LocationService.cachedUserHomeLocation = updated;
+        setState(() {
+          _pickupPoint = updated;
+        });
+        if (isFirstFix) {
+          _mapController.move(updated.latLng, 16.5);
+          if (_dropoffPoint != null) {
+            _updateRouteAndFare();
+          }
+        }
+      }, onError: (_) {});
+    } catch (_) {}
+  }
+
   @override
   void dispose() {
+    _passengerGpsSub?.cancel();
     _deliveryNotesController.dispose();
     _pickupLandmarkController.dispose();
     super.dispose();
@@ -215,26 +255,38 @@ class _RiderMapBookingScreenState extends State<RiderMapBookingScreen> {
   }
 
   Future<void> _useCurrentGpsForPickup({bool silent = false}) async {
-    // 1. Immediately snap/recenter map camera to user's known coordinates with zero lag
     _mapController.move(_pickupPoint.latLng, 16.5);
 
     if (!silent && mounted) {
       ScaffoldMessenger.of(context).hideCurrentSnackBar();
-          }
+    }
 
-    // 2. Fetch fresh hardware GPS fix in the background to ensure high precision
     try {
+      final pos = await LocationService.getCurrentValidGpsPosition();
+      if (!mounted) return;
+      if (pos == null) {
+        if (!silent) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            const SnackBar(
+              content: Text(
+                'Enable device GPS and grant Location permission to pin your actual location.',
+              ),
+              backgroundColor: Colors.orange,
+            ),
+          );
+        }
+        return;
+      }
+
       final gpsPoint = await LocationService.warmUpDeviceGpsLocation();
       if (!mounted) return;
-      if (gpsPoint.latitude != _pickupPoint.latitude ||
-          gpsPoint.longitude != _pickupPoint.longitude) {
-        setState(() {
-          _pickupPoint = gpsPoint;
-        });
-        _mapController.move(_pickupPoint.latLng, 16.5);
-        if (_dropoffPoint != null) {
-          _updateRouteAndFare();
-        }
+      _hasRealGpsFix = true;
+      setState(() {
+        _pickupPoint = gpsPoint;
+      });
+      _mapController.move(_pickupPoint.latLng, 16.5);
+      if (_dropoffPoint != null) {
+        _updateRouteAndFare();
       }
     } catch (_) {}
   }

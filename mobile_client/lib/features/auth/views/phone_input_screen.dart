@@ -3,6 +3,10 @@ import 'package:flutter/services.dart';
 import '../../../core/services/supabase_service.dart';
 import '../../../core/theme/app_theme.dart';
 import 'otp_verification_screen.dart';
+import 'role_selection_screen.dart';
+
+// shortcut: SMS OTP temporarily disabled during real-user testing; set to true to re-enable OtpVerificationScreen
+const bool kEnableSmsOtp = false;
 
 class PhoneInputScreen extends StatefulWidget {
   final bool initialIsRegisterMode;
@@ -53,8 +57,11 @@ class _PhoneInputScreenState extends State<PhoneInputScreen> {
                 RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
             title: const Text('Phone Number Already Registered'),
             content: Text(
-              'An account for $fullPhoneNumber already exists in PasadaNorte. '
-              'Please log in with OTP to access your account or check your review status.',
+              kEnableSmsOtp
+                  ? 'An account for $fullPhoneNumber already exists in PasadaNorte. '
+                      'Please log in with OTP to access your account or check your review status.'
+                  : 'An account for $fullPhoneNumber already exists in PasadaNorte. '
+                      'Please log in to access your account or check your review status.',
             ),
             actions: [
               TextButton(
@@ -67,7 +74,7 @@ class _PhoneInputScreenState extends State<PhoneInputScreen> {
                   backgroundColor: AppTheme.accentEmerald,
                   minimumSize: const Size(120, 44),
                 ),
-                child: const Text('Log In with OTP'),
+                child: const Text(kEnableSmsOtp ? 'Log In with OTP' : 'Log In'),
               ),
             ],
           ),
@@ -76,6 +83,15 @@ class _PhoneInputScreenState extends State<PhoneInputScreen> {
         if (shouldLogin != true || !mounted) return;
         setState(() => _isRegisterMode = false);
 
+        if (!kEnableSmsOtp) {
+          await OtpVerificationScreen.completeLogin(
+            context,
+            phoneNumber: fullPhoneNumber,
+            existingUser: existingUser,
+          );
+          return;
+        }
+
         Navigator.push(
           context,
           MaterialPageRoute(
@@ -83,6 +99,17 @@ class _PhoneInputScreenState extends State<PhoneInputScreen> {
               phoneNumber: fullPhoneNumber,
               existingUser: existingUser,
             ),
+          ),
+        );
+        return;
+      }
+
+      if (!kEnableSmsOtp) {
+        Navigator.push(
+          context,
+          MaterialPageRoute(
+            builder: (context) =>
+                RoleSelectionScreen(phoneNumber: fullPhoneNumber),
           ),
         );
         return;
@@ -102,6 +129,15 @@ class _PhoneInputScreenState extends State<PhoneInputScreen> {
     if (existingUser != null) {
       final roleStr = (existingUser['role'] as String?) ?? 'rider';
       if (roleStr == 'toda_admin' || roleStr == 'minc_admin') {
+        return;
+      }
+
+      if (!kEnableSmsOtp) {
+        await OtpVerificationScreen.completeLogin(
+          context,
+          phoneNumber: fullPhoneNumber,
+          existingUser: existingUser,
+        );
         return;
       }
 
@@ -145,6 +181,17 @@ class _PhoneInputScreenState extends State<PhoneInputScreen> {
 
     if (shouldRegister != true || !mounted) return;
     setState(() => _isRegisterMode = true);
+
+    if (!kEnableSmsOtp) {
+      Navigator.push(
+        context,
+        MaterialPageRoute(
+          builder: (context) =>
+              RoleSelectionScreen(phoneNumber: fullPhoneNumber),
+        ),
+      );
+      return;
+    }
 
     Navigator.push(
       context,
@@ -339,7 +386,9 @@ class _PhoneInputScreenState extends State<PhoneInputScreen> {
                             child: CircularProgressIndicator(color: Colors.white, strokeWidth: 2.5),
                           )
                         : Text(
-                            _isRegisterMode ? 'Send Verification Code' : 'Continue',
+                            kEnableSmsOtp && _isRegisterMode
+                                ? 'Send Verification Code'
+                                : 'Continue',
                             style: const TextStyle(
                               fontSize: 16,
                               fontWeight: FontWeight.w700,

@@ -73,9 +73,9 @@ extension _AnalyticsMlSection on _WebAdminDashboardState {
                 ),
                 _buildOperationalMetricCard(
                   title: 'Active Tricycles on Duty',
-                  value: '${_driverDirectory.length}',
+                  value: '${_driverDirectory.where((d) => d['status'] == 'Active Duty').length}',
                   dateLabel: 'Live MINC Directory',
-                  trendLabel: '${_driverApplications.where((a) => a['application_status'] == 'submitted').length} pending driver review',
+                  trendLabel: '${_driverDirectory.length} total approved drivers',
                   trendPositive: true,
                   sparklineType: SparklineType.steadyRise,
                 ),
@@ -218,16 +218,18 @@ extension _AnalyticsMlSection on _WebAdminDashboardState {
   // ===========================================================================
   Widget _buildMlDemandView() {
     final currentHour = DateTime.now().hour;
-    final maseStr = _mlMetrics != null
+    final hasMlData = _mlMetrics != null &&
+        ((_mlMetrics!['training_records'] as num?)?.toInt() ?? 0) > 0;
+    final maseStr = hasMlData
         ? (_mlMetrics!['mase'] as num).toStringAsFixed(4)
         : '--';
-    final rmseStr = _mlMetrics != null
+    final rmseStr = hasMlData
         ? (_mlMetrics!['rmse'] as num).toStringAsFixed(4)
         : '--';
-    final wmapeStr = _mlMetrics != null
+    final wmapeStr = hasMlData
         ? '${(_mlMetrics!['wmape_percent'] as num).toStringAsFixed(2)}%'
         : '--';
-    final mapeStr = _mlMetrics != null
+    final mapeStr = hasMlData
         ? '${(_mlMetrics!['nonzero_mape_percent'] as num).toStringAsFixed(2)}%'
         : '--';
     final syncLabel = _mlForecastLastUpdated.isEmpty
@@ -325,21 +327,21 @@ extension _AnalyticsMlSection on _WebAdminDashboardState {
                 _buildMlMetricBadge(
                     'MASE Score',
                     maseStr,
-                    _mlMetrics == null
-                        ? 'Pending ML sync'
+                    !hasMlData
+                        ? 'Awaiting real trip data'
                         : 'Target < 1.00 (Beats Baseline)',
                     const Color(0xFF10B981)),
                 _buildMlMetricBadge('RMSE Error', rmseStr,
-                    'Root Mean Square Error', const Color(0xFF3B82F6)),
+                    !hasMlData ? 'Awaiting real trip data' : 'Root Mean Square Error', const Color(0xFF3B82F6)),
                 _buildMlMetricBadge(
                     'WMAPE %',
                     wmapeStr,
-                    _mlMetrics == null
-                        ? 'Pending ML sync'
+                    !hasMlData
+                        ? 'Awaiting real trip data'
                         : 'Target <= 20.0% satisfied',
                     const Color(0xFF8B5CF6)),
                 _buildMlMetricBadge('Non-Zero MAPE', mapeStr,
-                    'High-demand zone precision', const Color(0xFFF59E0B)),
+                    !hasMlData ? 'Awaiting real trip data' : 'High-demand zone precision', const Color(0xFFF59E0B)),
               ],
             );
           },

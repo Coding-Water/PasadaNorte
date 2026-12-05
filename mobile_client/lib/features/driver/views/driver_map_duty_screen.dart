@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter_map/flutter_map.dart';
+import 'package:geolocator/geolocator.dart';
 import 'package:latlong2/latlong.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import '../../../core/services/demand_forecast_service.dart';
@@ -30,17 +31,32 @@ class DriverMapDutyScreen extends StatefulWidget {
   State<DriverMapDutyScreen> createState() => _DriverMapDutyScreenState();
 }
 
-class _DriverMapDutyScreenState extends State<DriverMapDutyScreen> {
+class _DriverMapDutyScreenState extends State<DriverMapDutyScreen>
+    with WidgetsBindingObserver {
   int _currentIndex = 0;
-  bool _isOnline = DriverStatsService.isFranchiseActive;
+  bool _isOnline = false;
   bool _simulateNetworkDropFailSafe = false; // ISO/IEC 25010:2023 operational fail-safe during mobile data loss
   bool _showHotspots = false; // Default OFF so driver map is clean and does not cause dizziness
   bool _isHybridSatellite = false; // Google Roadmap vs Google Hybrid Satellite
-  final LatLng _driverLocation = const LatLng(18.1960, 120.5935); // Laoag Central Terminal / Aurora Park
+  LatLng _driverLocation = LocationService.cachedUserHomeLocation.latLng;
+  bool _hasRealGpsFix = false;
+  String _driverPhone = '';
   final MapController _mapController = MapController();
   List<DemandZoneForecast> _zoneForecasts = [];
+  StreamSubscription<Position>? _driverGpsSub;
+  Timer? _presenceHeartbeatTimer;
+  DateTime? _terminalEnteredAt;
+  String? _queuedTerminalId;
 
   void _returnToPasadaNorteHome() {
+    if (_driverPhone.isNotEmpty) {
+      unawaited(
+        SupabaseService.setDriverDutyStatus(
+          phoneNumber: _driverPhone,
+          isOnline: false,
+        ),
+      );
+    }
     unawaited(SessionCacheService.clearSession());
     Navigator.pushAndRemoveUntil(
       context,
@@ -59,6 +75,7 @@ class _DriverMapDutyScreenState extends State<DriverMapDutyScreen> {
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
     SupabaseService.activeRenewalAlertNotifier.addListener(_onRenewalAlertChanged);
     _notifTapSub = SystemNotificationService.onNotificationTap.listen(_handleNotificationTabSwitch);
     if (SystemNotificationService.pendingPayload != null) {
@@ -70,6 +87,205 @@ class _DriverMapDutyScreenState extends State<DriverMapDutyScreen> {
     _listenToTodaTerminals();
     _listenToDriverApplication();
     _syncInitialRenewalState();
+    _initDriverGps();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (_driverPhone.isEmpty) return;
+    if (state == AppLifecycleState.detached && _isOnline) {
+      unawaited(
+        SupabaseService.setDriverDutyStatus(
+          phoneNumber: _driverPhone,
+          isOnline: false,
+        ),
+      );
+    } else if (state == AppLifecycleState.resumed && _isOnline) {
+      unawaited(
+        SupabaseService.setDriverDutyStatus(
+          phoneNumber: _driverPhone,
+          isOnline: true,
+          lat: _driverLocation.latitude,
+          lng: _driverLocation.longitude,
+        ),
+      );
+    }
+  }
+
+  String _activeTerminalId() {
+    if (_queuedTerminalId != null && _queuedTerminalId!.isNotEmpty) {
+      return _queuedTerminalId!;
+    }
+    final toda = DriverStatsService.todaAssociation.trim().toLowerCase();
+    for (final t in TodaQueueService.laoagTerminals) {
+      if (t.todaCode.toLowerCase() == toda) return t.id;
+    }
+    return TodaQueueService.laoagTerminals.isNotEmpty
+        ? TodaQueueService.laoagTerminals.first.id
+        : '';
+  }
+
+  Future<void> _initDriverGps() async {
+    try {
+      final pos = await LocationService.getCurrentValidGpsPosition();
+      if (mounted &&
+          pos != null &&
+          LocationService.isWithinServiceArea(pos.latitude, pos.longitude)) {
+        final next = LatLng(pos.latitude, pos.longitude);
+        _hasRealGpsFix = true;
+        LocationService.cachedUserHomeLocation = LocationPoint(
+          name: LocationService.cachedUserHomeLocation.name,
+          latitude: pos.latitude,
+          longitude: pos.longitude,
+          zoneCode: 'GPS',
+        );
+        setState(() => _driverLocation = next);
+        try {
+          _mapController.move(next, 17.5);
+        } catch (_) {}
+        _evaluateDriverPilaPresence(pos);
+      }
+    } catch (_) {}
+
+    try {
+      _driverGpsSub?.cancel();
+      _driverGpsSub = Geolocator.getPositionStream(
+        locationSettings: const LocationSettings(
+          accuracy: LocationAccuracy.high,
+          distanceFilter: 5,
+        ),
+      ).listen((pos) {
+        if (!mounted ||
+            !LocationService.isWithinServiceArea(pos.latitude, pos.longitude)) {
+          return;
+        }
+        final isFirst = !_hasRealGpsFix;
+        _hasRealGpsFix = true;
+        final next = LatLng(pos.latitude, pos.longitude);
+        LocationService.cachedUserHomeLocation = LocationPoint(
+          name: LocationService.cachedUserHomeLocation.name,
+          latitude: pos.latitude,
+          longitude: pos.longitude,
+          zoneCode: 'GPS',
+        );
+        setState(() => _driverLocation = next);
+        if (isFirst) {
+          try {
+            _mapController.move(next, 17.5);
+          } catch (_) {}
+        }
+        _evaluateDriverPilaPresence(pos);
+      }, onError: (_) {});
+    } catch (_) {}
+  }
+
+  Future<void> _recenterOnRealGps() async {
+    final pos = await LocationService.getCurrentValidGpsPosition();
+    if (!mounted) return;
+    if (pos != null &&
+        LocationService.isWithinServiceArea(pos.latitude, pos.longitude)) {
+      final next = LatLng(pos.latitude, pos.longitude);
+      _hasRealGpsFix = true;
+      setState(() => _driverLocation = next);
+      _mapController.move(next, 17.5);
+      _evaluateDriverPilaPresence(pos);
+    } else {
+      _mapController.move(_driverLocation, 17.5);
+      if (pos == null) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text(
+              'Enable device GPS and Location permission to track your live location.',
+            ),
+            backgroundColor: Colors.orange,
+          ),
+        );
+      }
+    }
+  }
+
+  void _evaluateDriverPilaPresence(Position pos) {
+    if (!_isOnline || _isOnActiveTrip || TodaQueueService.laoagTerminals.isEmpty) {
+      _terminalEnteredAt = null;
+      if (_queuedTerminalId != null) {
+        final prevId = _queuedTerminalId!;
+        _queuedTerminalId = null;
+        TodaQueueService.dequeueDriverForTrip(prevId, widget.fullName);
+        if (_driverPhone.isNotEmpty) {
+          unawaited(
+            SupabaseService.setDriverDutyStatus(
+              phoneNumber: _driverPhone,
+              isOnline: _isOnline,
+              lat: pos.latitude,
+              lng: pos.longitude,
+              inPilaTerminalId: null,
+              updatePila: true,
+            ),
+          );
+        }
+        if (mounted) setState(() {});
+      }
+      return;
+    }
+
+    final nearest =
+        TodaQueueService.findNearestTerminal(pos.latitude, pos.longitude);
+    final speedKmh =
+        (pos.speed.isFinite && pos.speed >= 0) ? pos.speed * 3.6 : 0.0;
+    final driverToda = DriverStatsService.todaAssociation.trim();
+    final todaMatches = driverToda.isEmpty ||
+        driverToda == 'No Assigned TODA Yet' ||
+        driverToda.toLowerCase() == nearest.terminal.todaCode.toLowerCase();
+
+    if (nearest.distanceMeters <= nearest.terminal.radiusMeters &&
+        speedKmh <= nearest.terminal.speedLimitKmh &&
+        todaMatches) {
+      _terminalEnteredAt ??= DateTime.now();
+      final dwellSeconds =
+          DateTime.now().difference(_terminalEnteredAt!).inSeconds;
+      if (dwellSeconds >= nearest.terminal.dwellTimeSeconds &&
+          _queuedTerminalId != nearest.terminal.id) {
+        _queuedTerminalId = nearest.terminal.id;
+        TodaQueueService.enqueueDriverAtTail(
+          nearest.terminal.id,
+          widget.fullName,
+          DriverStatsService.bodyNumber,
+        );
+        if (_driverPhone.isNotEmpty) {
+          unawaited(
+            SupabaseService.setDriverDutyStatus(
+              phoneNumber: _driverPhone,
+              isOnline: true,
+              lat: pos.latitude,
+              lng: pos.longitude,
+              inPilaTerminalId: nearest.terminal.id,
+              updatePila: true,
+            ),
+          );
+        }
+        if (mounted) setState(() {});
+      }
+    } else {
+      _terminalEnteredAt = null;
+      if (_queuedTerminalId != null) {
+        final prevId = _queuedTerminalId!;
+        _queuedTerminalId = null;
+        TodaQueueService.dequeueDriverForTrip(prevId, widget.fullName);
+        if (_driverPhone.isNotEmpty) {
+          unawaited(
+            SupabaseService.setDriverDutyStatus(
+              phoneNumber: _driverPhone,
+              isOnline: true,
+              lat: pos.latitude,
+              lng: pos.longitude,
+              inPilaTerminalId: null,
+              updatePila: true,
+            ),
+          );
+        }
+        if (mounted) setState(() {});
+      }
+    }
   }
 
   void _handleNotificationTabSwitch(String payload) {
@@ -95,30 +311,36 @@ class _DriverMapDutyScreenState extends State<DriverMapDutyScreen> {
   Future<void> _syncInitialRenewalState() async {
     final session = await SessionCacheService.getSavedSession();
     final phone = session?.phoneNumber.trim() ?? '';
+    _driverPhone = phone;
     if (session != null && !session.isPendingReview) {
       DriverStatsService.isFranchiseActive = true;
       DriverStatsService.lastInspectionStatus = 'Passed (MINC Verified)';
-      if (DriverStatsService.bodyNumber == 'Pending') {
-        DriverStatsService.todaAssociation = 'TODA-01';
-        DriverStatsService.bodyNumber = 'TODA-01';
-      }
-      if (DriverStatsService.plateNumber == 'Unassigned' ||
-          DriverStatsService.plateNumber == 'Pending') {
-        DriverStatsService.plateNumber = 'IN-4829';
-      }
       if (mounted) setState(() {});
     }
     if (phone.isEmpty) return;
+    unawaited(
+      SupabaseService.setDriverDutyStatus(
+        phoneNumber: phone,
+        isOnline: _isOnline,
+        lat: _driverLocation.latitude,
+        lng: _driverLocation.longitude,
+        inPilaTerminalId: null,
+        updatePila: true,
+      ),
+    );
     final appRow = await SupabaseService.getDriverApplicationByPhone(phone);
     if (!mounted || appRow == null) return;
     if (appRow['toda_code'] != null &&
         appRow['toda_code'].toString().trim().isNotEmpty) {
       DriverStatsService.todaAssociation = appRow['toda_code'].toString().trim();
-      DriverStatsService.bodyNumber = appRow['toda_code'].toString().trim();
     }
     if (appRow['plate_or_mv_file'] != null &&
         appRow['plate_or_mv_file'].toString().trim().isNotEmpty) {
       DriverStatsService.plateNumber = appRow['plate_or_mv_file'].toString().trim();
+      DriverStatsService.bodyNumber = appRow['plate_or_mv_file'].toString().trim();
+    } else if (appRow['toda_code'] != null &&
+        appRow['toda_code'].toString().trim().isNotEmpty) {
+      DriverStatsService.bodyNumber = appRow['toda_code'].toString().trim();
     }
     final appStatus =
         (appRow['application_status'] ?? '').toString().trim().toLowerCase();
@@ -152,6 +374,7 @@ class _DriverMapDutyScreenState extends State<DriverMapDutyScreen> {
     try {
       final session = await SessionCacheService.getSavedSession();
       final savedPhone = session?.phoneNumber.trim() ?? '';
+      if (savedPhone.isNotEmpty) _driverPhone = savedPhone;
 
       final baseStream = Supabase.instance.client
           .from('driver_applications')
@@ -168,22 +391,16 @@ class _DriverMapDutyScreenState extends State<DriverMapDutyScreen> {
         final plateNo = (matched['plate_or_mv_file'] ?? '').toString().trim();
         final appStatus =
             (matched['application_status'] ?? '').toString().trim().toLowerCase();
-        final adminNotes = (matched['admin_notes'] ?? '').toString();
-
-        String pilaSlot = '';
-        final match = RegExp(r'Assigned TODA Pila:\s*[^\(]+\(([^\)]+)\)')
-            .firstMatch(adminNotes);
-        if (match != null) {
-          pilaSlot = match.group(1)?.trim() ?? '';
-        }
 
         if (plateNo.isNotEmpty) {
           DriverStatsService.plateNumber = plateNo;
+          DriverStatsService.bodyNumber = plateNo;
         }
         if (todaCode.isNotEmpty && todaCode.toLowerCase() != 'unassigned') {
           DriverStatsService.todaAssociation = todaCode;
-          DriverStatsService.bodyNumber =
-              pilaSlot.isNotEmpty ? pilaSlot : todaCode;
+          if (plateNo.isEmpty) {
+            DriverStatsService.bodyNumber = todaCode;
+          }
           DriverStatsService.mincFranchiseNumber = 'Franchise Active ($todaCode)';
         }
         if (appStatus == 'approved') {
@@ -239,6 +456,17 @@ class _DriverMapDutyScreenState extends State<DriverMapDutyScreen> {
 
   @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    _presenceHeartbeatTimer?.cancel();
+    _driverGpsSub?.cancel();
+    if (_driverPhone.isNotEmpty && _isOnline) {
+      unawaited(
+        SupabaseService.setDriverDutyStatus(
+          phoneNumber: _driverPhone,
+          isOnline: false,
+        ),
+      );
+    }
     SupabaseService.activeRenewalAlertNotifier.removeListener(_onRenewalAlertChanged);
     _notifTapSub?.cancel();
     _rideRequestedSubscription?.cancel();
@@ -290,6 +518,56 @@ class _DriverMapDutyScreenState extends State<DriverMapDutyScreen> {
     setState(() {
       _isOnline = !_isOnline;
     });
+    _presenceHeartbeatTimer?.cancel();
+    if (_isOnline) {
+      _presenceHeartbeatTimer = Timer.periodic(
+        const Duration(seconds: 60),
+        (_) {
+          if (_isOnline && _driverPhone.isNotEmpty) {
+            unawaited(
+              SupabaseService.setDriverDutyStatus(
+                phoneNumber: _driverPhone,
+                isOnline: true,
+                lat: _driverLocation.latitude,
+                lng: _driverLocation.longitude,
+              ),
+            );
+          }
+        },
+      );
+      if (_driverPhone.isNotEmpty) {
+        unawaited(
+          SupabaseService.setDriverDutyStatus(
+            phoneNumber: _driverPhone,
+            isOnline: true,
+            lat: _driverLocation.latitude,
+            lng: _driverLocation.longitude,
+            inPilaTerminalId: null,
+            updatePila: true,
+          ),
+        );
+      }
+      unawaited(_recenterOnRealGps());
+    } else {
+      _terminalEnteredAt = null;
+      if (_queuedTerminalId != null) {
+        final prevId = _queuedTerminalId!;
+        _queuedTerminalId = null;
+        TodaQueueService.dequeueDriverForTrip(prevId, widget.fullName);
+      }
+      if (_driverPhone.isNotEmpty) {
+        unawaited(
+          SupabaseService.setDriverDutyStatus(
+            phoneNumber: _driverPhone,
+            isOnline: false,
+            lat: _driverLocation.latitude,
+            lng: _driverLocation.longitude,
+            inPilaTerminalId: null,
+            updatePila: true,
+          ),
+        );
+      }
+    }
   }
 
   void _handleIncomingRealRideRequest(Map<String, dynamic> request) {
@@ -462,13 +740,14 @@ class _DriverMapDutyScreenState extends State<DriverMapDutyScreen> {
                     unawaited(
                       SupabaseService.broadcastRideAccepted(
                         driverName: widget.fullName,
-                        todaName: 'Laoag Central & San Jose TODA',
-                        bodyNumber: 'MTOP #0418',
-                        plateNumber: 'IN-4829',
-                        phone: '+63 917 840 2291',
-                        vehicleHeadline: 'Honda TMX 125 Tricycle, Green • Body #0418',
-                        driverLat: pickupLat + 0.0024,
-                        driverLng: pickupLng - 0.0020,
+                        todaName: DriverStatsService.todaAssociation,
+                        bodyNumber: DriverStatsService.bodyNumber,
+                        plateNumber: DriverStatsService.plateNumber,
+                        phone: _driverPhone,
+                        vehicleHeadline:
+                            '${DriverStatsService.todaAssociation} • Plate ${DriverStatsService.plateNumber}',
+                        driverLat: _driverLocation.latitude,
+                        driverLng: _driverLocation.longitude,
                         extra: {
                           'ride_id': request['ride_id'],
                         },
@@ -476,17 +755,36 @@ class _DriverMapDutyScreenState extends State<DriverMapDutyScreen> {
                     );
 
                     // Dequeue driver from terminal queue when accepting passenger trip
-                    TodaQueueService.dequeueDriverForTrip('term_01', widget.fullName);
+                    final termId = _activeTerminalId();
+                    if (termId.isNotEmpty) {
+                      TodaQueueService.dequeueDriverForTrip(termId, widget.fullName);
+                    }
+                    _queuedTerminalId = null;
+                    _terminalEnteredAt = null;
+                    if (_driverPhone.isNotEmpty) {
+                      unawaited(
+                        SupabaseService.setDriverDutyStatus(
+                          phoneNumber: _driverPhone,
+                          isOnline: true,
+                          lat: _driverLocation.latitude,
+                          lng: _driverLocation.longitude,
+                          inPilaTerminalId: null,
+                          updatePila: true,
+                        ),
+                      );
+                    }
 
                     _isOnActiveTrip = true;
+                    bool? stayOnline = true;
                     try {
-                      await Navigator.push<bool>(
+                      stayOnline = await Navigator.push<bool>(
                         this.context,
                         MaterialPageRoute(
                           builder: (_) => DriverActiveTripScreen(
                             driverName: widget.fullName,
                             passengerName: passengerName,
                             passengerCategory: passengerCategory,
+                            initialDriverLocation: _driverLocation,
                             pickupPoint: LocationPoint(
                               latitude: pickupLat,
                               longitude: pickupLng,
@@ -508,6 +806,22 @@ class _DriverMapDutyScreenState extends State<DriverMapDutyScreen> {
                       );
                     } finally {
                       _isOnActiveTrip = false;
+                    }
+                    if (stayOnline == false && _isOnline) {
+                      _isOnline = false;
+                      _presenceHeartbeatTimer?.cancel();
+                      if (_driverPhone.isNotEmpty) {
+                        unawaited(
+                          SupabaseService.setDriverDutyStatus(
+                            phoneNumber: _driverPhone,
+                            isOnline: false,
+                            lat: _driverLocation.latitude,
+                            lng: _driverLocation.longitude,
+                            inPilaTerminalId: null,
+                            updatePila: true,
+                          ),
+                        );
+                      }
                     }
                     if (mounted) {
                       setState(() {});
@@ -828,8 +1142,13 @@ class _DriverMapDutyScreenState extends State<DriverMapDutyScreen> {
   }
 
   void _showDigitalPilaStatusSheet() {
-    final queue = TodaQueueService.getTerminalQueue('term_01', driverName: widget.fullName);
-    final dynamicRank = TodaQueueService.getCurrentDriverRank('term_01', driverName: widget.fullName);
+    final termId = _activeTerminalId();
+    final queue = termId.isEmpty
+        ? <PilaDriverUnit>[]
+        : TodaQueueService.getTerminalQueue(termId, driverName: widget.fullName);
+    final dynamicRank = termId.isEmpty
+        ? 0
+        : TodaQueueService.getCurrentDriverRank(termId, driverName: widget.fullName);
     final isQueued = dynamicRank > 0;
 
     showModalBottomSheet(
@@ -940,7 +1259,7 @@ class _DriverMapDutyScreenState extends State<DriverMapDutyScreen> {
                   style: TextStyle(fontSize: 14, fontWeight: FontWeight.w800, color: AppTheme.primarySlate),
                 ),
                 const SizedBox(height: 8),
-                ...TodaQueueService.getTerminalQueue('term_01', driverName: widget.fullName).map((unit) {
+                ...TodaQueueService.getTerminalQueue(termId, driverName: widget.fullName).map((unit) {
                   final bool isMe = unit.isCurrentDriver;
                   final int rank = unit.rank;
                   return Container(
@@ -1250,8 +1569,8 @@ class _DriverMapDutyScreenState extends State<DriverMapDutyScreen> {
               Navigator.pop(ctx);
               await SupabaseService.broadcastSosAlert(
                 driverName: widget.fullName,
-                latitude: 18.1960,
-                longitude: 120.5935,
+                latitude: _driverLocation.latitude,
+                longitude: _driverLocation.longitude,
                 reason: 'DUTY_MAP_SOS_ALERT',
               );
               if (mounted) {
@@ -1745,16 +2064,17 @@ class _DriverMapDutyScreenState extends State<DriverMapDutyScreen> {
               ),
               child: Builder(
                 builder: (context) {
-                  final currentDynamicRank = TodaQueueService.getCurrentDriverRank(
-                    'term_01',
-                    driverName: widget.fullName,
-                  );
+                  final termId = _activeTerminalId();
+                  final currentDynamicRank = termId.isEmpty
+                      ? 0
+                      : TodaQueueService.getCurrentDriverRank(
+                          termId,
+                          driverName: widget.fullName,
+                        );
                   final isDriverInQueue = currentDynamicRank > 0;
                   final String pilaLabel = isDriverInQueue
                       ? 'Pila #$currentDynamicRank - ${DriverStatsService.todaAssociation}'
-                      : DriverStatsService.bodyNumber != 'Pending'
-                          ? '${DriverStatsService.bodyNumber} • ${DriverStatsService.todaAssociation}'
-                          : 'Pila #-- • ${DriverStatsService.todaAssociation}';
+                      : 'Not in Pila • Outside Bay';
 
                   return Row(
                     children: [
@@ -1779,7 +2099,9 @@ class _DriverMapDutyScreenState extends State<DriverMapDutyScreen> {
                         child: ElevatedButton(
                           onPressed: _showDigitalPilaStatusSheet,
                           style: ElevatedButton.styleFrom(
-                            backgroundColor: AppTheme.accentEmerald,
+                            backgroundColor: isDriverInQueue
+                                ? AppTheme.accentEmerald
+                                : AppTheme.primarySlate,
                             foregroundColor: Colors.white,
                             minimumSize: const Size(0, 48),
                             padding: const EdgeInsets.symmetric(horizontal: 10),
@@ -1821,9 +2143,7 @@ class _DriverMapDutyScreenState extends State<DriverMapDutyScreen> {
             bottom: 120,
             child: _buildCircleAction(
               icon: Icons.my_location_rounded,
-              onTap: () {
-                _mapController.move(_driverLocation, 17.5);
-              },
+              onTap: _recenterOnRealGps,
             ),
           ),
         ],

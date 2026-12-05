@@ -57,11 +57,46 @@ class LocationService {
   /// Actively samples current hardware GPS to verify location authenticity against fake GPS apps.
   static Future<bool> verifyLocationAuthenticity() async {
     try {
-      final pos = await Geolocator.getCurrentPosition()
-          .timeout(const Duration(seconds: 4));
-      isMockLocationDetected = pos.isMocked;
+      final pos = await getCurrentValidGpsPosition();
+      if (pos != null) {
+        isMockLocationDetected = pos.isMocked;
+      }
     } catch (_) {}
     return !hasMockLocationViolation;
+  }
+
+  /// Requests permission if needed and returns the freshest hardware GPS position,
+  /// falling back to the last known position if a live fix times out.
+  static Future<Position?> getCurrentValidGpsPosition() async {
+    try {
+      final serviceEnabled = await Geolocator.isLocationServiceEnabled();
+      if (!serviceEnabled) return null;
+
+      LocationPermission perm = await Geolocator.checkPermission();
+      if (perm == LocationPermission.denied) {
+        perm = await Geolocator.requestPermission();
+      }
+      if (perm != LocationPermission.always &&
+          perm != LocationPermission.whileInUse) {
+        return null;
+      }
+
+      Position? pos;
+      try {
+        pos = await Geolocator.getCurrentPosition(
+          desiredAccuracy: LocationAccuracy.high,
+          timeLimit: const Duration(seconds: 12),
+        );
+      } catch (_) {
+        pos = await Geolocator.getLastKnownPosition();
+      }
+      if (pos != null) {
+        isMockLocationDetected = pos.isMocked;
+      }
+      return pos;
+    } catch (_) {
+      return null;
+    }
   }
 
   // Hard Service-Area Geofence: Ilocos Norte Province (blocks outside PH, Manila, Vigan/Ilocos Sur, Hong Kong)
@@ -304,25 +339,27 @@ class LocationService {
   // Automatically warms up and resolves the user's real GPS location on app open
   static Future<LocationPoint> warmUpDeviceGpsLocation() async {
     try {
-      LocationPermission perm = await Geolocator.checkPermission();
-      if (perm == LocationPermission.denied) {
-        perm = await Geolocator.requestPermission();
-      }
-      if (perm == LocationPermission.always ||
-          perm == LocationPermission.whileInUse) {
-        final pos = await Geolocator.getCurrentPosition()
-            .timeout(const Duration(seconds: 4));
-        isMockLocationDetected = pos.isMocked;
-        // Check if device/emulator is within or near Ilocos Norte (lat 17.7..18.7, lon 120.3..120.95);
+      final pos = await getCurrentValidGpsPosition();
+      if (pos != null) {
         // Android emulators default to Mountain View CA (37.42, -122.08) unless overridden.
-        final bool isInIlocosNorte = pos.latitude >= 17.7 &&
-            pos.latitude <= 18.7 &&
-            pos.longitude >= 120.3 &&
-            pos.longitude <= 120.95;
+        final bool inServiceArea =
+            isWithinServiceArea(pos.latitude, pos.longitude);
+        final double targetLat = inServiceArea ? pos.latitude : 18.1978;
+        final double targetLng = inServiceArea ? pos.longitude : 120.5944;
 
-        final double targetLat = isInIlocosNorte ? pos.latitude : 18.1978;
-        final double targetLng = isInIlocosNorte ? pos.longitude : 120.5944;
-        final String street = await reverseGeocodePoint(targetLat, targetLng);
+        // Immediately cache real GPS coordinates before network reverse geocoding
+        cachedUserHomeLocation = LocationPoint(
+          name: 'My Location (Current GPS Location)',
+          latitude: targetLat,
+          longitude: targetLng,
+          zoneCode: 'GPS',
+        );
+
+        String street = 'Current GPS Location';
+        try {
+          street = await reverseGeocodePoint(targetLat, targetLng)
+              .timeout(const Duration(seconds: 3));
+        } catch (_) {}
 
         cachedUserHomeLocation = LocationPoint(
           name: 'My Location ($street)',

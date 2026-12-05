@@ -399,13 +399,13 @@ class _WebAdminDashboardState extends State<WebAdminDashboard> {
   final MapController _todaStationsMapController = MapController();
   bool _isTodaStationsSatellite = false;
 
-  // 10 Laoag Zones (Spatial-Temporal Forecasting Calibration)
+  // 10 Laoag Zones (live demand calibration - starts at 0 for real user data)
   final List<Map<String, dynamic>> _mlZones = [
     {
       'code': 'Z01',
       'name': 'Public Market',
-      'trips': 1420,
-      'baseForecast': 38.0,
+      'trips': 0,
+      'baseForecast': 0.0,
       'color': const Color(0xFFEF4444),
       'x': 0.48,
       'y': 0.44,
@@ -415,8 +415,8 @@ class _WebAdminDashboardState extends State<WebAdminDashboard> {
     {
       'code': 'Z02',
       'name': 'MMSU CIT / CTE P. Gomez Campus',
-      'trips': 980,
-      'baseForecast': 32.0,
+      'trips': 0,
+      'baseForecast': 0.0,
       'color': const Color(0xFFF59E0B),
       'x': 0.58,
       'y': 0.52,
@@ -426,8 +426,8 @@ class _WebAdminDashboardState extends State<WebAdminDashboard> {
     {
       'code': 'Z03',
       'name': 'Ilocos Norte National Highschool',
-      'trips': 510,
-      'baseForecast': 18.0,
+      'trips': 0,
+      'baseForecast': 0.0,
       'color': const Color(0xFF10B981),
       'x': 0.51,
       'y': 0.40,
@@ -437,8 +437,8 @@ class _WebAdminDashboardState extends State<WebAdminDashboard> {
     {
       'code': 'Z04',
       'name': 'Laoag City General Hospital (LCGH)',
-      'trips': 340,
-      'baseForecast': 12.0,
+      'trips': 0,
+      'baseForecast': 0.0,
       'color': const Color(0xFF10B981),
       'x': 0.42,
       'y': 0.62,
@@ -448,8 +448,8 @@ class _WebAdminDashboardState extends State<WebAdminDashboard> {
     {
       'code': 'Z05',
       'name': 'Gov. Roque B. Ablan Sr. Memorial Hospital',
-      'trips': 290,
-      'baseForecast': 10.0,
+      'trips': 0,
+      'baseForecast': 0.0,
       'color': const Color(0xFF10B981),
       'x': 0.64,
       'y': 0.38,
@@ -459,8 +459,8 @@ class _WebAdminDashboardState extends State<WebAdminDashboard> {
     {
       'code': 'Z06',
       'name': 'Provincial Capitol & Aurora Park',
-      'trips': 365,
-      'baseForecast': 14.0,
+      'trips': 0,
+      'baseForecast': 0.0,
       'color': const Color(0xFF10B981),
       'x': 0.46,
       'y': 0.38,
@@ -470,8 +470,8 @@ class _WebAdminDashboardState extends State<WebAdminDashboard> {
     {
       'code': 'Z07',
       'name': 'Northwestern University',
-      'trips': 310,
-      'baseForecast': 11.0,
+      'trips': 0,
+      'baseForecast': 0.0,
       'color': const Color(0xFF10B981),
       'x': 0.38,
       'y': 0.30,
@@ -481,8 +481,8 @@ class _WebAdminDashboardState extends State<WebAdminDashboard> {
     {
       'code': 'Z08',
       'name': 'SM City Laoag',
-      'trips': 220,
-      'baseForecast': 9.0,
+      'trips': 0,
+      'baseForecast': 0.0,
       'color': const Color(0xFF6B7280),
       'x': 0.50,
       'y': 0.76,
@@ -492,8 +492,8 @@ class _WebAdminDashboardState extends State<WebAdminDashboard> {
     {
       'code': 'Z09',
       'name': 'Maharlika',
-      'trips': 110,
-      'baseForecast': 5.0,
+      'trips': 0,
+      'baseForecast': 0.0,
       'color': const Color(0xFF6B7280),
       'x': 0.44,
       'y': 0.54,
@@ -503,8 +503,8 @@ class _WebAdminDashboardState extends State<WebAdminDashboard> {
     {
       'code': 'Z10',
       'name': 'Laoag International Airport / Gabu',
-      'trips': 20,
-      'baseForecast': 2.0,
+      'trips': 0,
+      'baseForecast': 0.0,
       'color': const Color(0xFF9CA3AF),
       'x': 0.16,
       'y': 0.70,
@@ -586,6 +586,7 @@ class _WebAdminDashboardState extends State<WebAdminDashboard> {
   StreamSubscription? _driverAppSubscription;
   RealtimeChannel? _dispatchChannel;
   Timer? _graceCountdownTimer;
+  Timer? _driverPresenceRefreshTimer;
 
   // Resolved Incident Reports & History State
   final List<Map<String, dynamic>> _incidentReports = [];
@@ -610,6 +611,18 @@ class _WebAdminDashboardState extends State<WebAdminDashboard> {
     _listenToSosAlerts();
     _listenToDriverApplications();
     _listenToRealtimeDispatchChannel();
+    _driverPresenceRefreshTimer = Timer.periodic(
+      const Duration(seconds: 30),
+      (_) {
+        if (!mounted) return;
+        setState(() {
+          for (final d in _driverDirectory) {
+            d['status'] = _isDriverCurrentlyOnline(d) ? 'Active Duty' : 'Offline';
+          }
+          _rebuildPilaQueuesFromDirectory();
+        });
+      },
+    );
   }
 
   String _formatSmsGateAge(int? ageSeconds) {
@@ -673,21 +686,61 @@ class _WebAdminDashboardState extends State<WebAdminDashboard> {
     }
   }
 
+  bool _isDriverCurrentlyOnline(Map<String, dynamic> driverOrApp) {
+    if (driverOrApp['is_online'] != true) return false;
+    final rawSeen = driverOrApp['last_seen_at']?.toString();
+    if (rawSeen == null || rawSeen.isEmpty) return false;
+    final seenAt = DateTime.tryParse(rawSeen)?.toUtc();
+    if (seenAt == null) return false;
+    return DateTime.now().toUtc().difference(seenAt).inSeconds <= 180;
+  }
+
   void _rebuildPilaQueuesFromDirectory() {
-    for (final code in ['TODA-01', 'TODA-02', 'TODA-03']) {
-      final compliantInToda = _driverDirectory
-          .where((d) =>
-              d['toda'] == code && _getDriverExpiryIssues(d).isEmpty)
-          .toList();
+    final codes = <String>{
+      'TODA-01',
+      'TODA-02',
+      'TODA-03',
+      ..._terminals.map((t) => (t['code'] ?? '').toString()).where((c) => c.isNotEmpty),
+    };
+    final terminalCodeById = <String, String>{
+      for (final t in _terminals)
+        if ((t['id'] ?? '').toString().isNotEmpty)
+          t['id'].toString(): (t['code'] ?? '').toString(),
+    };
+
+    for (final code in codes) {
+      final queuedInToda = _driverDirectory.where((d) {
+        if (!_isDriverCurrentlyOnline(d)) return false;
+        if (_getDriverExpiryIssues(d).isNotEmpty) return false;
+        final pilaTermId = (d['in_pila_terminal_id'] ?? '').toString().trim();
+        if (pilaTermId.isEmpty) return false;
+        final mappedCode = terminalCodeById[pilaTermId] ?? d['toda']?.toString();
+        return mappedCode == code;
+      }).toList();
+
+      queuedInToda.sort((a, b) {
+        final aDt = DateTime.tryParse(a['pila_joined_at']?.toString() ?? '') ??
+            DateTime.now();
+        final bDt = DateTime.tryParse(b['pila_joined_at']?.toString() ?? '') ??
+            DateTime.now();
+        return aDt.compareTo(bDt);
+      });
+
+      final nowUtc = DateTime.now().toUtc();
       final list = <Map<String, dynamic>>[];
-      for (var i = 0; i < compliantInToda.length; i++) {
-        final drv = compliantInToda[i];
+      for (var i = 0; i < queuedInToda.length; i++) {
+        final drv = queuedInToda[i];
         final rank = i + 1;
+        final joinedAt =
+            DateTime.tryParse(drv['pila_joined_at']?.toString() ?? '')?.toUtc();
+        final dwellMins = joinedAt == null
+            ? 0
+            : nowUtc.difference(joinedAt).inMinutes.clamp(0, 999);
         list.add({
           'rank': rank,
           'name': drv['name'],
           'bodyNo': drv['bodyNo'],
-          'dwellMins': 12 - (i * 3).clamp(0, 9),
+          'dwellMins': dwellMins,
           'status': rank == 1
               ? 'Priority #1 • Ready for Dispatch'
               : 'Queued in Pila',
@@ -789,6 +842,7 @@ class _WebAdminDashboardState extends State<WebAdminDashboard> {
     _dispatchChannel?.unsubscribe();
     _graceCountdownTimer?.cancel();
     _smsGateStatusTimer?.cancel();
+    _driverPresenceRefreshTimer?.cancel();
     super.dispose();
   }
 
@@ -905,6 +959,12 @@ class _WebAdminDashboardState extends State<WebAdminDashboard> {
       'application_status': row['application_status'] ?? 'submitted',
       'admin_notes': row['admin_notes'] ?? 'Pending review by MINC.',
       'submitted_at': row['submitted_at'] ?? row['created_at'] ?? DateTime.now().toIso8601String(),
+      'is_online': row['is_online'] == true,
+      'last_seen_at': row['last_seen_at'],
+      'current_lat': row['current_lat'],
+      'current_lng': row['current_lng'],
+      'in_pila_terminal_id': row['in_pila_terminal_id'],
+      'pila_joined_at': row['pila_joined_at'],
     };
   }
 
@@ -935,7 +995,11 @@ class _WebAdminDashboardState extends State<WebAdminDashboard> {
                         'phone': a['phone_number'] ?? '',
                         'plateNo': a['plate_or_mv_file'] ?? 'PENDING',
                         'profile_photo_url': a['profile_photo_url'] ?? '',
-                        'status': 'Active Duty',
+                        'is_online': a['is_online'] == true,
+                        'last_seen_at': a['last_seen_at'],
+                        'in_pila_terminal_id': a['in_pila_terminal_id'],
+                        'pila_joined_at': a['pila_joined_at'],
+                        'status': _isDriverCurrentlyOnline(a) ? 'Active Duty' : 'Offline',
                         'verification': 100.0,
                         'trips': 0,
                         'rating': 5.0,
@@ -1925,7 +1989,11 @@ class _WebAdminDashboardState extends State<WebAdminDashboard> {
                       'phone': a['phone_number'] ?? '',
                       'plateNo': a['plate_or_mv_file'] ?? 'PENDING',
                       'profile_photo_url': a['profile_photo_url'] ?? '',
-                      'status': 'Active Duty',
+                      'is_online': a['is_online'] == true,
+                      'last_seen_at': a['last_seen_at'],
+                      'in_pila_terminal_id': a['in_pila_terminal_id'],
+                      'pila_joined_at': a['pila_joined_at'],
+                      'status': _isDriverCurrentlyOnline(a) ? 'Active Duty' : 'Offline',
                       'verification': 100.0,
                       'trips': 0,
                       'rating': 5.0,

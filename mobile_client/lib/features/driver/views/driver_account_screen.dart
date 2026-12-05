@@ -174,6 +174,14 @@ class _DriverAccountScreenState extends State<DriverAccountScreen> {
     );
 
     if (confirmed == true && mounted) {
+      if (_phoneNumber.isNotEmpty) {
+        unawaited(
+          SupabaseService.setDriverDutyStatus(
+            phoneNumber: _phoneNumber,
+            isOnline: false,
+          ),
+        );
+      }
       unawaited(SessionCacheService.clearSession());
       Navigator.pushAndRemoveUntil(
         context,

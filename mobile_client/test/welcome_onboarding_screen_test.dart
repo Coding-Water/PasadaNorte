@@ -61,11 +61,11 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(
-      find.text('Choose Your Ride -\nTailored to Your Needs'),
+      find.text('Verified TODA Tricycles -\nRide or PasaDeliver'),
       findsOneWidget,
     );
     expect(
-      find.textContaining('Select your preferred mode of transportation'),
+      find.textContaining('point-to-point tricycle ride'),
       findsOneWidget,
     );
 

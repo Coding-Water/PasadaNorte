@@ -776,7 +776,7 @@ extension _OperationsSection on _WebAdminDashboardState {
       driver['orcr_expiry_date'] = validUntil;
       driver['mtop_expiry_date'] = validUntil;
       driver['nbi_expiry_date'] = validUntil;
-      driver['status'] = 'Active Duty';
+      driver['status'] = _isDriverCurrentlyOnline(driver) ? 'Active Duty' : 'Offline';
       _systemAuditLogs.insert(0, {
         'time': 'Just now',
         'actor': 'MINC Officer',
@@ -1664,12 +1664,20 @@ extension _OperationsSection on _WebAdminDashboardState {
               : (showRedAlert
                   ? const Color(0xFFFCA5A5)
                   : (hasExpiryWarning ? const Color(0xFFFCD34D) : Colors.grey.shade200));
+          final isOffline = !isOnReview &&
+              !isGraceExpired &&
+              !showYellowGrace &&
+              driver['status'].toString() == 'Offline';
           final Color badgeBgColor = showYellowGrace
               ? const Color(0xFFFEF3C7)
-              : (showRedAlert ? const Color(0xFFFEF2F2) : const Color(0xFFECFDF5));
+              : (showRedAlert
+                  ? const Color(0xFFFEF2F2)
+                  : (isOffline ? const Color(0xFFF1F5F9) : const Color(0xFFECFDF5)));
           final Color badgeTextColor = showYellowGrace
               ? const Color(0xFFB45309)
-              : (showRedAlert ? const Color(0xFFDC2626) : WebTheme.brandEmerald);
+              : (showRedAlert
+                  ? const Color(0xFFDC2626)
+                  : (isOffline ? const Color(0xFF64748B) : WebTheme.brandEmerald));
           final String displayStatus = isOnReview
               ? 'Renewal On Review'
               : (isGraceExpired

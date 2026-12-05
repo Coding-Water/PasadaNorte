@@ -159,6 +159,34 @@ class SupabaseService {
     }
   }
 
+  /// Syncs driver online/offline duty status, real GPS coordinates, and Pila terminal occupancy.
+  static Future<void> setDriverDutyStatus({
+    required String phoneNumber,
+    required bool isOnline,
+    double? lat,
+    double? lng,
+    String? inPilaTerminalId,
+    bool updatePila = false,
+  }) async {
+    final cleanPhone = phoneNumber.trim();
+    if (!_isConnected || cleanPhone.isEmpty) return;
+    try {
+      await Supabase.instance.client.rpc(
+        'set_driver_duty_status',
+        params: {
+          'p_phone': cleanPhone,
+          'p_is_online': isOnline,
+          'p_lat': lat,
+          'p_lng': lng,
+          'p_in_pila_terminal_id': inPilaTerminalId,
+          'p_update_pila': updatePila,
+        },
+      );
+    } catch (e) {
+      debugPrint('Supabase setDriverDutyStatus error: $e');
+    }
+  }
+
   // Local in-memory registry for active session caching (no hardcoded mock accounts)
   static final Map<String, Map<String, dynamic>> _localRegisteredUsers = {};
 

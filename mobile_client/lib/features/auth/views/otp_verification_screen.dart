@@ -24,6 +24,96 @@ class OtpVerificationScreen extends StatefulWidget {
     this.existingUser,
   });
 
+  /// Completes login routing for an existing user (shared with PhoneInputScreen when OTP is disabled).
+  static Future<void> completeLogin(
+    BuildContext context, {
+    required String phoneNumber,
+    required Map<String, dynamic> existingUser,
+  }) async {
+    final fullPhoneNumber = phoneNumber;
+    final fullName = (existingUser['full_name'] as String?) ?? 'Laoag User';
+    final roleStr = (existingUser['role'] as String?) ?? 'rider';
+
+    if (roleStr == 'toda_admin' || roleStr == 'minc_admin') {
+      return;
+    }
+
+    if (roleStr == 'driver') {
+      final appRow =
+          await SupabaseService.getDriverApplicationByPhone(fullPhoneNumber);
+      if (!context.mounted) return;
+      final appStatus = (appRow?['application_status'] ?? '').toString();
+      final isPendingReview = appRow != null && appStatus != 'approved';
+      DriverStatsService.isFranchiseActive = !isPendingReview;
+      final plate = (appRow?['plate_or_mv_file'] ?? '').toString().trim();
+      final toda = (appRow?['toda_code'] ?? '').toString().trim();
+      if (plate.isNotEmpty) DriverStatsService.plateNumber = plate;
+      if (toda.isNotEmpty) DriverStatsService.todaAssociation = toda;
+
+      await SessionCacheService.saveDriverSession(
+        phoneNumber: fullPhoneNumber,
+        fullName: fullName,
+        isPendingReview: isPendingReview,
+      );
+      if (!context.mounted) return;
+
+      Navigator.pushAndRemoveUntil(
+        context,
+        MaterialPageRoute(
+          builder: (_) => isPendingReview
+              ? DriverApplicationStatusScreen(
+                  phoneNumber: fullPhoneNumber,
+                  fullName: fullName,
+                )
+              : DriverMapDutyScreen(fullName: fullName),
+        ),
+        (route) => false,
+      );
+      return;
+    }
+
+    final idTypeStr =
+        (existingUser['id_type'] as String?) ?? 'National ID (PhilID)';
+    PassengerCategory lockedCat = PassengerCategory.regular;
+    if (idTypeStr.toUpperCase().contains('STUDENT')) {
+      lockedCat = PassengerCategory.student;
+    } else if (idTypeStr.toUpperCase().contains('SENIOR') ||
+        idTypeStr.toUpperCase().contains('PWD')) {
+      lockedCat = PassengerCategory.senior;
+    }
+
+    final riderStatus =
+        (existingUser['verification_status'] as String?) ?? 'approved';
+    final isRiderPending = riderStatus != 'approved';
+
+    await SessionCacheService.saveRiderSession(
+      phoneNumber: fullPhoneNumber,
+      fullName: fullName,
+      idType: idTypeStr,
+      isPendingReview: isRiderPending,
+    );
+    if (!context.mounted) return;
+
+    Navigator.pushAndRemoveUntil(
+      context,
+      MaterialPageRoute(
+        builder: (_) => isRiderPending
+            ? PassengerApplicationStatusScreen(
+                phoneNumber: fullPhoneNumber,
+                fullName: fullName,
+                passengerCategory: lockedCat,
+                idType: idTypeStr,
+              )
+            : PassengerServiceHubScreen(
+                fullName: fullName,
+                lockedCategory: lockedCat,
+                verifiedIdType: idTypeStr,
+              ),
+      ),
+      (route) => false,
+    );
+  }
+
   @override
   State<OtpVerificationScreen> createState() => _OtpVerificationScreenState();
 }
@@ -213,87 +303,10 @@ class _OtpVerificationScreenState extends State<OtpVerificationScreen> {
 
   Future<void> _completeExistingUserLogin(
       Map<String, dynamic> existingUser) async {
-    final fullPhoneNumber = widget.phoneNumber;
-    final fullName = (existingUser['full_name'] as String?) ?? 'Laoag User';
-    final roleStr = (existingUser['role'] as String?) ?? 'rider';
-
-    if (roleStr == 'toda_admin' || roleStr == 'minc_admin') {
-      return;
-    }
-
-    if (roleStr == 'driver') {
-      final appRow =
-          await SupabaseService.getDriverApplicationByPhone(fullPhoneNumber);
-      if (!mounted) return;
-      final appStatus = (appRow?['application_status'] ?? '').toString();
-      final isPendingReview = appRow != null && appStatus != 'approved';
-      DriverStatsService.isFranchiseActive = !isPendingReview;
-      final plate = (appRow?['plate_or_mv_file'] ?? '').toString().trim();
-      final toda = (appRow?['toda_code'] ?? '').toString().trim();
-      if (plate.isNotEmpty) DriverStatsService.plateNumber = plate;
-      if (toda.isNotEmpty) DriverStatsService.todaAssociation = toda;
-
-      await SessionCacheService.saveDriverSession(
-        phoneNumber: fullPhoneNumber,
-        fullName: fullName,
-        isPendingReview: isPendingReview,
-      );
-      if (!mounted) return;
-
-      Navigator.pushAndRemoveUntil(
-        context,
-        MaterialPageRoute(
-          builder: (_) => isPendingReview
-              ? DriverApplicationStatusScreen(
-                  phoneNumber: fullPhoneNumber,
-                  fullName: fullName,
-                )
-              : DriverMapDutyScreen(fullName: fullName),
-        ),
-        (route) => false,
-      );
-      return;
-    }
-
-    final idTypeStr =
-        (existingUser['id_type'] as String?) ?? 'National ID (PhilID)';
-    PassengerCategory lockedCat = PassengerCategory.regular;
-    if (idTypeStr.toUpperCase().contains('STUDENT')) {
-      lockedCat = PassengerCategory.student;
-    } else if (idTypeStr.toUpperCase().contains('SENIOR') ||
-        idTypeStr.toUpperCase().contains('PWD')) {
-      lockedCat = PassengerCategory.senior;
-    }
-
-    final riderStatus =
-        (existingUser['verification_status'] as String?) ?? 'approved';
-    final isRiderPending = riderStatus != 'approved';
-
-    await SessionCacheService.saveRiderSession(
-      phoneNumber: fullPhoneNumber,
-      fullName: fullName,
-      idType: idTypeStr,
-      isPendingReview: isRiderPending,
-    );
-    if (!mounted) return;
-
-    Navigator.pushAndRemoveUntil(
+    await OtpVerificationScreen.completeLogin(
       context,
-      MaterialPageRoute(
-        builder: (_) => isRiderPending
-            ? PassengerApplicationStatusScreen(
-                phoneNumber: fullPhoneNumber,
-                fullName: fullName,
-                passengerCategory: lockedCat,
-                idType: idTypeStr,
-              )
-            : PassengerServiceHubScreen(
-                fullName: fullName,
-                lockedCategory: lockedCat,
-                verifiedIdType: idTypeStr,
-              ),
-      ),
-      (route) => false,
+      phoneNumber: widget.phoneNumber,
+      existingUser: existingUser,
     );
   }
 
