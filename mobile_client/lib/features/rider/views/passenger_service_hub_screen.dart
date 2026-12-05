@@ -337,8 +337,8 @@ class _PassengerServiceHubScreenState extends State<PassengerServiceHubScreen> {
                 accentColor: AppTheme.accentEmerald,
                 bgColor: const Color(0xFFE8F8EF),
                 rateText: widget.lockedCategory == PassengerCategory.regular
-                    ? '\u20B1${config.regularFirstKmFare.toStringAsFixed(0)} 1st km + \u20B1${config.succeedingKmRate.toStringAsFixed(0)}/km'
-                    : '\u20B1${config.discountedFirstKmFare.toStringAsFixed(0)} Discounted 1st km + 20% off',
+                    ? '₱${config.regularFirstKmFare.toStringAsFixed(0)} 1st km • +₱${config.succeedingKmRate.toStringAsFixed(0)}/km (2nd–4th) • +₱${config.fifthKmOnwardRate.toStringAsFixed(0)}/km (5th+)'
+                    : '₱${config.discountedFirstKmFare.toStringAsFixed(0)} 1st km • +₱${config.succeedingKmRate.toStringAsFixed(0)}/km (2nd–4th) • +₱${config.fifthKmOnwardRate.toStringAsFixed(0)}/km (5th+)',
                 onTap: () {
                   Navigator.push(
                     context,

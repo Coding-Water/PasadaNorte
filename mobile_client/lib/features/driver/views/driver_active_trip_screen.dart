@@ -1236,7 +1236,7 @@ class _DriverActiveTripScreenState extends State<DriverActiveTripScreen>
                           mainAxisAlignment: MainAxisAlignment.spaceBetween,
                           children: [
                             const Text(
-                              'Student / PWD Discount (20%)',
+                              'Municipal Ordinance Discount (Flat ₱5.00)',
                               style: TextStyle(color: AppTheme.accentEmerald, fontSize: 12),
                             ),
                             Text(

@@ -368,9 +368,10 @@ class _WebAdminDashboardState extends State<WebAdminDashboard> {
 
   // Live Supabase Synced Fare State (City Ord. 2023-005)
   double _regFirstKm = 20.00;
-  double _discFirstKm = 16.00;
+  double _discFirstKm = 15.00;
   double _baseDistKm = 1.00;
-  double _succKm = 5.00;
+  double _succKm = 3.00;
+  double _fifthKmRate = 5.00;
 
   // Live Telemetry & ML Forecast State (Synced from Supabase & GitHub Actions)
   String _heatmapMode = 'live'; // 'live' or 'forecast'
@@ -757,7 +758,7 @@ class _WebAdminDashboardState extends State<WebAdminDashboard> {
           'time': 'Active',
           'actor': 'System Sentinel',
           'action':
-              'Laoag City Ordinance No. 2023-005 & Oct 2026 Provisional Matrix synchronized.',
+              'Laoag City Ordinance No. 2023-005 in-cab fare guide (Unit #1474) synchronized.',
         },
         {
           'time': 'Active',
@@ -1923,6 +1924,7 @@ class _WebAdminDashboardState extends State<WebAdminDashboard> {
           _discFirstKm = (res['discounted_first_km_fare'] as num?)?.toDouble() ?? _discFirstKm;
           _baseDistKm = (res['base_distance_km'] as num?)?.toDouble() ?? _baseDistKm;
           _succKm = (res['succeeding_km_rate'] as num?)?.toDouble() ?? _succKm;
+          _fifthKmRate = (res['fifth_km_onward_rate'] as num?)?.toDouble() ?? _fifthKmRate;
         });
       }
 
@@ -1961,6 +1963,23 @@ class _WebAdminDashboardState extends State<WebAdminDashboard> {
               _selectedCalibrationTerminalId = _terminals.first['id'].toString();
             }
           });
+        }
+      } catch (_) {}
+
+      // Enforce RA 10173 / 72-hour staging purge before loading applications & users
+      try {
+        final expiredPathsRaw = await Supabase.instance.client
+            .rpc('purge_expired_staging_documents');
+        if (expiredPathsRaw is List && expiredPathsRaw.isNotEmpty) {
+          final paths = expiredPathsRaw
+              .map((e) => e.toString())
+              .where((p) => p.isNotEmpty)
+              .toList();
+          if (paths.isNotEmpty) {
+            await Supabase.instance.client.storage
+                .from('driver-documents')
+                .remove(paths);
+          }
         }
       } catch (_) {}
 
@@ -2215,13 +2234,17 @@ class _WebAdminDashboardState extends State<WebAdminDashboard> {
   Future<void> _saveFareGuideToSupabase() async {
     setState(() => _isSyncing = true);
     try {
-      await Supabase.instance.client.from('fare_guide_table').insert({
-        'ordinance_label': 'City Ordinance No. 2023-005 (₱$_regFirstKm / ₱$_discFirstKm)',
+      await Supabase.instance.client.from('fare_guide_table').upsert({
+        'id': 1,
+        'ordinance_label':
+            'City Ordinance No. 2023-005 (₱${_regFirstKm.toStringAsFixed(0)} Reg / ₱${_discFirstKm.toStringAsFixed(0)} Disc; +₱${_succKm.toStringAsFixed(0)}/km 2nd–4th km, +₱${_fifthKmRate.toStringAsFixed(0)}/km 5th+ km)',
         'regular_first_km_fare': _regFirstKm,
         'discounted_first_km_fare': _discFirstKm,
         'succeeding_km_rate': _succKm,
+        'fifth_km_onward_rate': _fifthKmRate,
         'base_distance_km': _baseDistKm,
-        'statutory_discount_share_rate': 0.20,
+        'statutory_discount_share_rate': 0.00,
+        'updated_at': DateTime.now().toIso8601String(),
       });
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(

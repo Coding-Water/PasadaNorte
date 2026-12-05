@@ -257,22 +257,24 @@ class _BillSummaryCheckoutScreenState extends State<BillSummaryCheckoutScreen> {
                       _buildBillRow(
                         fb.usedBracketAddOns
                             ? 'Succeeding Distance Bracket Add-On (₱3/₱5 SP Oct 2026)'
-                            : 'Succeeding Distance (${fb.distanceKm > fb.baseDistanceKm ? (fb.distanceKm - fb.baseDistanceKm).toStringAsFixed(2) : "0.00"} km × ₱${cfg.succeedingKmRate.toStringAsFixed(2)})',
+                            : 'Succeeding Distance (+₱${cfg.succeedingKmRate.toStringAsFixed(0)}/km 2nd–4th km; +₱${cfg.fifthKmOnwardRate.toStringAsFixed(0)}/km 5th+ km)',
                         '₱${fb.distanceFare.toStringAsFixed(2)}',
                       ),
                       if (fb.discountAmount > 0) ...[
                         const SizedBox(height: 8),
                         _buildBillRow(
-                          'Verified Municipal Discount (Flat ₱5.00 Base + Succeeding)',
+                          'Verified Municipal Discount (Flat ₱${(cfg.regularFirstKmFare - cfg.discountedFirstKmFare).toStringAsFixed(2)} Ord. 2023-005)',
                           '-₱${fb.discountAmount.toStringAsFixed(2)}',
                           valueColor: AppTheme.accentEmerald,
                           isBold: true,
                         ),
-                        const SizedBox(height: 4),
-                        _buildBillRow(
-                          'LTFRB MC 2025-10 50%-50% Schema Accounting',
-                          'TNC ₱${fb.platformDiscountShare.toStringAsFixed(2)} / Operator ₱${fb.operatorDiscountShare.toStringAsFixed(2)}',
-                        ),
+                        if (fb.platformDiscountShare > 0) ...[
+                          const SizedBox(height: 4),
+                          _buildBillRow(
+                            'LTFRB MC 2025-10 50%-50% Schema Accounting',
+                            'TNC ₱${fb.platformDiscountShare.toStringAsFixed(2)} / Operator ₱${fb.operatorDiscountShare.toStringAsFixed(2)}',
+                          ),
+                        ],
                       ],
                       if (isDelivery) ...[
                         const SizedBox(height: 8),

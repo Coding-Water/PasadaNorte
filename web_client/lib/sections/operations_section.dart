@@ -4059,14 +4059,20 @@ extension _OperationsSection on _WebAdminDashboardState {
           Row(
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
-              const Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text('Laoag City Ordinance No. 2023-005 Fare Matrix', style: TextStyle(fontSize: 18, fontWeight: FontWeight.w800)),
-                  SizedBox(height: 4),
-                  Text('Live cloud configuration synced to all passenger and driver phones.', style: TextStyle(color: Colors.grey)),
-                ],
+              const Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text('Laoag City Ordinance No. 2023-005 Fare Matrix', style: TextStyle(fontSize: 18, fontWeight: FontWeight.w800)),
+                    SizedBox(height: 4),
+                    Text(
+                      'Official in-cab City Ordinance No. 2023-005 fare guide (Unit #1474 • Children 5–12 yrs: ₱10 for 2 boarded together). Synced live to mobile apps.',
+                      style: TextStyle(color: Colors.grey),
+                    ),
+                  ],
+                ),
               ),
+              const SizedBox(width: 12),
               Container(
                 padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
                 decoration: BoxDecoration(
@@ -4095,10 +4101,12 @@ extension _OperationsSection on _WebAdminDashboardState {
           Row(
             children: [
               Expanded(child: _buildFareInput('Regular First 1.0 km (₱)', _regFirstKm, (v) => _regFirstKm = v)),
-              const SizedBox(width: 16),
-              Expanded(child: _buildFareInput('Discounted First 1.0 km (20% Student/PWD)', _discFirstKm, (v) => _discFirstKm = v)),
-              const SizedBox(width: 16),
-              Expanded(child: _buildFareInput('Succeeding Per-Km Rate (₱)', _succKm, (v) => _succKm = v)),
+              const SizedBox(width: 12),
+              Expanded(child: _buildFareInput('Discounted 1st km (Student excl. Grad / Senior / PWD)', _discFirstKm, (v) => _discFirstKm = v)),
+              const SizedBox(width: 12),
+              Expanded(child: _buildFareInput('2nd–4th km Add-On (₱/km)', _succKm, (v) => _succKm = v)),
+              const SizedBox(width: 12),
+              Expanded(child: _buildFareInput('5th+ km Add-On (₱/km)', _fifthKmRate, (v) => _fifthKmRate = v)),
             ],
           ),
           const SizedBox(height: 20),

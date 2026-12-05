@@ -74,7 +74,7 @@ class TermsOfServiceScreen extends StatelessWidget {
 
                   _buildSectionTitle('3. Your Responsibilities'),
                   _buildBullet('Maintain the confidentiality of your account and OTP login credentials.'),
-                  _buildBullet('Honor confirmed bookings, Digital Pila queue rules, and fixed Laoag City ordinance fares (including statutory 20% Student, Senior Citizen, and PWD discounts).'),
+                  _buildBullet('Honor confirmed bookings, Digital Pila queue rules, and fixed Laoag City ordinance fares (including Student excluding graduate school, Senior Citizen, and PWD ordinance discounts).'),
                   _buildBullet('Treat PasadaNorte drivers, passengers, and support personnel with respect and refrain from fraudulent or unsafe conduct.'),
                   const SizedBox(height: 18),
 

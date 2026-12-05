@@ -59,7 +59,8 @@ class SupabaseService {
       final fareRow = await sb
           .from('fare_guide_table')
           .select()
-          .eq('id', 1)
+          .order('id', ascending: false)
+          .limit(1)
           .maybeSingle()
           .timeout(const Duration(seconds: 4));
 
@@ -68,7 +69,11 @@ class SupabaseService {
           regularFirstKmFare: (fareRow['regular_first_km_fare'] as num).toDouble(),
           discountedFirstKmFare: (fareRow['discounted_first_km_fare'] as num).toDouble(),
           succeedingKmRate: (fareRow['succeeding_km_rate'] as num).toDouble(),
+          fifthKmOnwardRate:
+              (fareRow['fifth_km_onward_rate'] as num?)?.toDouble() ?? 5.0,
           baseDistanceKm: (fareRow['base_distance_km'] as num?)?.toDouble() ?? 1.0,
+          succeedingDiscountRate:
+              (fareRow['statutory_discount_share_rate'] as num?)?.toDouble() ?? 0.0,
           ordinanceLabel: fareRow['ordinance_label'] as String?,
           syncToCloud: false,
         );
@@ -137,6 +142,7 @@ class SupabaseService {
         'regular_first_km_fare': config.regularFirstKmFare,
         'discounted_first_km_fare': config.discountedFirstKmFare,
         'succeeding_km_rate': config.succeedingKmRate,
+        'fifth_km_onward_rate': config.fifthKmOnwardRate,
         'base_distance_km': config.baseDistanceKm,
         'statutory_discount_share_rate': config.succeedingDiscountRate,
         'updated_at': DateTime.now().toIso8601String(),

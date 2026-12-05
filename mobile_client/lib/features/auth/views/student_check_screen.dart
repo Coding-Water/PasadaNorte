@@ -53,7 +53,7 @@ class StudentCheckScreen extends StatelessWidget {
               ),
               const SizedBox(height: 6),
               const Text(
-                'Students in Laoag City enjoy a 20% fare discount (₱15.00 1st km) with a valid School ID under RA 11314.',
+                'Eligible students in Laoag City (except graduate school students) receive the ₱15.00 minimum fare (flat ₱5.00 off under City Ordinance No. 2023-005) with a valid School ID.',
                 style: TextStyle(
                   color: Colors.black54,
                   fontSize: 13.5,

@@ -421,7 +421,8 @@ extension _ApplicationsSection on _WebAdminDashboardState {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                // 1. Personal Clearances & 2. Motorcycle Specs
+                // 1. Personal Clearances & 2. Motorcycle Specs (hidden once approved unless resubmission flagged)
+                if (!isApproved || flaggedResubmitCount > 0) ...[
                 Row(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
@@ -455,7 +456,12 @@ extension _ApplicationsSection on _WebAdminDashboardState {
                               title: 'Professional Driver\'s License',
                               detail: '${app['license_number'] ?? 'Valid'} (Exp: ${app['license_expiry_date'] ?? '2028'})',
                               isAvailable: app['license_photo_url'] != null,
-                              onView: () => _showDriverAppDocDialog(context, 'Professional Driver\'s License', app['license_photo_url']),
+                              onView: () => _showDriverAppDocDialog(
+                                context,
+                                'Professional Driver\'s License',
+                                app['license_photo_url'],
+                                isExpiredOrPurged: _isStagingDocExpired(app['submitted_at'] ?? app['created_at']),
+                              ),
                             ),
                             _buildDocStatusRow(
                               app: app,
@@ -464,7 +470,12 @@ extension _ApplicationsSection on _WebAdminDashboardState {
                               title: 'NBI Clearance',
                               detail: 'Original / Valid Renewal Receipt',
                               isAvailable: app['nbi_clearance_url'] != null,
-                              onView: () => _showDriverAppDocDialog(context, 'NBI Clearance', app['nbi_clearance_url']),
+                              onView: () => _showDriverAppDocDialog(
+                                context,
+                                'NBI Clearance',
+                                app['nbi_clearance_url'],
+                                isExpiredOrPurged: _isStagingDocExpired(app['submitted_at'] ?? app['created_at']),
+                              ),
                             ),
                             _buildDocStatusRow(
                               app: app,
@@ -473,7 +484,12 @@ extension _ApplicationsSection on _WebAdminDashboardState {
                               title: 'Barangay or Police Clearance',
                               detail: 'Laoag City Local Jurisdiction',
                               isAvailable: app['police_or_barangay_clearance_url'] != null,
-                              onView: () => _showDriverAppDocDialog(context, 'Barangay/Police Clearance', app['police_or_barangay_clearance_url']),
+                              onView: () => _showDriverAppDocDialog(
+                                context,
+                                'Barangay/Police Clearance',
+                                app['police_or_barangay_clearance_url'],
+                                isExpiredOrPurged: _isStagingDocExpired(app['submitted_at'] ?? app['created_at']),
+                              ),
                             ),
                             if (isFitToWorkMandatory)
                               _buildDocStatusRow(
@@ -483,7 +499,12 @@ extension _ApplicationsSection on _WebAdminDashboardState {
                                 title: 'Fit-to-Work Medical Certificate',
                                 detail: 'Mandated for drivers aged 50 to 55',
                                 isAvailable: hasFitToWork,
-                                onView: () => _showDriverAppDocDialog(context, 'Fit-to-Work Medical Certificate', app['fit_to_work_cert_url']),
+                                onView: () => _showDriverAppDocDialog(
+                                  context,
+                                  'Fit-to-Work Medical Certificate',
+                                  app['fit_to_work_cert_url'],
+                                  isExpiredOrPurged: _isStagingDocExpired(app['submitted_at'] ?? app['created_at']),
+                                ),
                               ),
                             _buildDocStatusRow(
                               app: app,
@@ -492,7 +513,12 @@ extension _ApplicationsSection on _WebAdminDashboardState {
                               title: 'Selfie / Profile Photo',
                               detail: 'White background, well-lit, no accessories',
                               isAvailable: app['profile_photo_url'] != null,
-                              onView: () => _showDriverAppDocDialog(context, 'Driver White-BG Selfie', app['profile_photo_url']),
+                              onView: () => _showDriverAppDocDialog(
+                                context,
+                                'Driver White-BG Selfie',
+                                app['profile_photo_url'],
+                                isExpiredOrPurged: _isStagingDocExpired(app['submitted_at'] ?? app['created_at']),
+                              ),
                             ),
                             _buildDocStatusRow(
                               app: app,
@@ -501,7 +527,12 @@ extension _ApplicationsSection on _WebAdminDashboardState {
                               title: '1:1 Face Bio Scan',
                               detail: faceDetail,
                               isAvailable: true,
-                              onView: () => _showFaceBioScanDialog(context, app, faceMatch),
+                              onView: () => _showFaceBioScanDialog(
+                                context,
+                                app,
+                                faceMatch,
+                                isExpiredOrPurged: _isStagingDocExpired(app['submitted_at'] ?? app['created_at']),
+                              ),
                             ),
                           ],
                         ),
@@ -589,7 +620,12 @@ extension _ApplicationsSection on _WebAdminDashboardState {
                               title: 'LTO Official Receipt (OR)',
                               detail: 'Current motorcycle registration receipt',
                               isAvailable: app['or_photo_url'] != null,
-                              onView: () => _showDriverAppDocDialog(context, 'LTO Official Receipt (OR)', app['or_photo_url']),
+                              onView: () => _showDriverAppDocDialog(
+                                context,
+                                'LTO Official Receipt (OR)',
+                                app['or_photo_url'],
+                                isExpiredOrPurged: _isStagingDocExpired(app['submitted_at'] ?? app['created_at']),
+                              ),
                             ),
                             _buildDocStatusRow(
                               app: app,
@@ -598,7 +634,12 @@ extension _ApplicationsSection on _WebAdminDashboardState {
                               title: 'LTO Certificate of Registration (CR)',
                               detail: 'Vehicle ownership certificate',
                               isAvailable: app['cr_photo_url'] != null,
-                              onView: () => _showDriverAppDocDialog(context, 'LTO Certificate of Registration (CR)', app['cr_photo_url']),
+                              onView: () => _showDriverAppDocDialog(
+                                context,
+                                'LTO Certificate of Registration (CR)',
+                                app['cr_photo_url'],
+                                isExpiredOrPurged: _isStagingDocExpired(app['submitted_at'] ?? app['created_at']),
+                              ),
                             ),
                             if (!isOwned) ...[
                               _buildDocStatusRow(
@@ -608,7 +649,12 @@ extension _ApplicationsSection on _WebAdminDashboardState {
                                 title: 'Owner Authorization Letter',
                                 detail: 'Signed permission from registered owner',
                                 isAvailable: app['owner_authorization_letter_url'] != null,
-                                onView: () => _showDriverAppDocDialog(context, 'Owner Authorization Letter', app['owner_authorization_letter_url']),
+                                onView: () => _showDriverAppDocDialog(
+                                  context,
+                                  'Owner Authorization Letter',
+                                  app['owner_authorization_letter_url'],
+                                  isExpiredOrPurged: _isStagingDocExpired(app['submitted_at'] ?? app['created_at']),
+                                ),
                               ),
                               _buildDocStatusRow(
                                 app: app,
@@ -617,7 +663,12 @@ extension _ApplicationsSection on _WebAdminDashboardState {
                                 title: 'Owner Valid ID',
                                 detail: 'Government-issued ID of registered owner',
                                 isAvailable: app['owner_id_photo_url'] != null,
-                                onView: () => _showDriverAppDocDialog(context, 'Owner Valid ID', app['owner_id_photo_url']),
+                                onView: () => _showDriverAppDocDialog(
+                                  context,
+                                  'Owner Valid ID',
+                                  app['owner_id_photo_url'],
+                                  isExpiredOrPurged: _isStagingDocExpired(app['submitted_at'] ?? app['created_at']),
+                                ),
                               ),
                             ],
                           ],
@@ -657,7 +708,12 @@ extension _ApplicationsSection on _WebAdminDashboardState {
                         title: 'Front View',
                         detail: 'Front view with visible plate number & headlight',
                         isAvailable: (app['vehicle_front_photo_url']?.toString().trim() ?? '').isNotEmpty,
-                        onView: () => _showDriverAppDocDialog(context, 'Tricycle Front View', app['vehicle_front_photo_url']),
+                        onView: () => _showDriverAppDocDialog(
+                          context,
+                          'Tricycle Front View',
+                          app['vehicle_front_photo_url'],
+                          isExpiredOrPurged: _isStagingDocExpired(app['submitted_at'] ?? app['created_at']),
+                        ),
                       ),
                       _buildDocStatusRow(
                         app: app,
@@ -666,7 +722,12 @@ extension _ApplicationsSection on _WebAdminDashboardState {
                         title: 'Back View',
                         detail: 'Rear view with visible plate / TODA markings',
                         isAvailable: (app['vehicle_back_photo_url']?.toString().trim() ?? '').isNotEmpty,
-                        onView: () => _showDriverAppDocDialog(context, 'Tricycle Back View', app['vehicle_back_photo_url']),
+                        onView: () => _showDriverAppDocDialog(
+                          context,
+                          'Tricycle Back View',
+                          app['vehicle_back_photo_url'],
+                          isExpiredOrPurged: _isStagingDocExpired(app['submitted_at'] ?? app['created_at']),
+                        ),
                       ),
                       _buildDocStatusRow(
                         app: app,
@@ -675,7 +736,12 @@ extension _ApplicationsSection on _WebAdminDashboardState {
                         title: 'Left Side',
                         detail: 'Full left side profile of motorcycle & sidecar',
                         isAvailable: (app['vehicle_left_photo_url']?.toString().trim() ?? '').isNotEmpty,
-                        onView: () => _showDriverAppDocDialog(context, 'Tricycle Left Side', app['vehicle_left_photo_url']),
+                        onView: () => _showDriverAppDocDialog(
+                          context,
+                          'Tricycle Left Side',
+                          app['vehicle_left_photo_url'],
+                          isExpiredOrPurged: _isStagingDocExpired(app['submitted_at'] ?? app['created_at']),
+                        ),
                       ),
                       _buildDocStatusRow(
                         app: app,
@@ -684,11 +750,49 @@ extension _ApplicationsSection on _WebAdminDashboardState {
                         title: 'Right Side',
                         detail: 'Full right side profile of motorcycle & sidecar',
                         isAvailable: (app['vehicle_right_photo_url']?.toString().trim() ?? '').isNotEmpty,
-                        onView: () => _showDriverAppDocDialog(context, 'Tricycle Right Side', app['vehicle_right_photo_url']),
+                        onView: () => _showDriverAppDocDialog(
+                          context,
+                          'Tricycle Right Side',
+                          app['vehicle_right_photo_url'],
+                          isExpiredOrPurged: _isStagingDocExpired(app['submitted_at'] ?? app['created_at']),
+                        ),
                       ),
                     ],
                   ),
                 ),
+                ] else ...[
+                  Container(
+                    width: double.infinity,
+                    padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+                    decoration: BoxDecoration(
+                      color: const Color(0xFFF0FDF4),
+                      borderRadius: BorderRadius.circular(10),
+                      border: Border.all(color: const Color(0xFFBBF7D0)),
+                    ),
+                    child: Wrap(
+                      spacing: 12,
+                      runSpacing: 6,
+                      crossAxisAlignment: WrapCrossAlignment.center,
+                      children: [
+                        Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            const Icon(Icons.two_wheeler_rounded, size: 15, color: Color(0xFF15803D)),
+                            const SizedBox(width: 6),
+                            Text(
+                              '${app['motorcycle_brand_model'] ?? 'Tricycle'} • ${displacement}cc • $modelYear • Plate: ${app['plate_or_mv_file'] ?? 'N/A'}',
+                              style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w700, color: Color(0xFF0F172A)),
+                            ),
+                          ],
+                        ),
+                        const Text(
+                          '• All documents verified (raw IDs purged per RA 10173 / 72-hr retention)',
+                          style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.w600, color: Color(0xFF15803D)),
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
 
                 if (app['admin_notes'] != null && app['admin_notes'].toString().isNotEmpty) ...[
                   const SizedBox(height: 10),
@@ -704,11 +808,19 @@ extension _ApplicationsSection on _WebAdminDashboardState {
                 Row(
                   mainAxisAlignment: MainAxisAlignment.spaceBetween,
                   children: [
-                    OutlinedButton.icon(
-                      onPressed: () => _showDriverAppDocDialog(context, 'Time-Expiring Signed Vault URLs', app['license_photo_url']),
-                      icon: const Icon(Icons.vpn_key_rounded, size: 14, color: Color(0xFF0284C7)),
-                      label: const Text('RA 10173 Signed URLs (300s)', style: TextStyle(fontSize: 11.5)),
-                    ),
+                    if (!isApproved || flaggedResubmitCount > 0)
+                      OutlinedButton.icon(
+                        onPressed: () => _showDriverAppDocDialog(
+                          context,
+                          'Time-Expiring Signed Vault URLs',
+                          app['license_photo_url'],
+                          isExpiredOrPurged: _isStagingDocExpired(app['submitted_at'] ?? app['created_at']),
+                        ),
+                        icon: const Icon(Icons.vpn_key_rounded, size: 14, color: Color(0xFF0284C7)),
+                        label: const Text('RA 10173 Signed URLs (300s)', style: TextStyle(fontSize: 11.5)),
+                      )
+                    else
+                      const SizedBox.shrink(),
                     Wrap(
                       spacing: 8,
                       children: [
@@ -1273,6 +1385,30 @@ extension _ApplicationsSection on _WebAdminDashboardState {
     );
   }
 
+  bool _isStagingDocExpired(dynamic timestamp) {
+    final dt = DateTime.tryParse((timestamp ?? '').toString());
+    if (dt == null) return false;
+    return DateTime.now().toUtc().difference(dt.toUtc()) >
+        const Duration(hours: 72);
+  }
+
+  Future<void> _purgeStorageUrls(List<dynamic> rawUrls) async {
+    const prefix = 'storage://driver-documents/';
+    final paths = rawUrls
+        .map((u) => (u ?? '').toString().trim())
+        .where((u) => u.startsWith(prefix))
+        .map((u) => u.substring(prefix.length))
+        .where((p) => p.isNotEmpty)
+        .toSet()
+        .toList();
+    if (paths.isEmpty) return;
+    try {
+      await Supabase.instance.client.storage
+          .from('driver-documents')
+          .remove(paths);
+    } catch (_) {}
+  }
+
   Future<String?> _resolveDriverDocUrl(String? rawUrl) async {
     if (rawUrl == null || rawUrl.trim().isEmpty) return null;
     if (rawUrl.startsWith('http://') || rawUrl.startsWith('https://')) {
@@ -1292,24 +1428,32 @@ extension _ApplicationsSection on _WebAdminDashboardState {
     return null;
   }
 
-  void _showDriverAppDocDialog(BuildContext context, String docTitle, String? docUrl) {
+  void _showDriverAppDocDialog(
+    BuildContext context,
+    String docTitle,
+    String? docUrl, {
+    bool isExpiredOrPurged = false,
+  }) {
     final rawValue = (docUrl ?? '').trim();
-    final fileName = rawValue.isEmpty
-        ? 'No file submitted'
+    final bool blocked = isExpiredOrPurged || rawValue.isEmpty;
+    final fileName = blocked
+        ? 'Purged / Expired (RA 10173)'
         : rawValue.split(RegExp(r'[/\\]')).last;
     final lowerName = fileName.toLowerCase();
-    final isImage = lowerName.endsWith('.jpg') ||
-        lowerName.endsWith('.jpeg') ||
-        lowerName.endsWith('.png') ||
-        lowerName.endsWith('.webp');
+    final isImage = !blocked &&
+        (lowerName.endsWith('.jpg') ||
+            lowerName.endsWith('.jpeg') ||
+            lowerName.endsWith('.png') ||
+            lowerName.endsWith('.webp'));
 
     showDialog(
       context: context,
       builder: (ctx) => FutureBuilder<String?>(
-        future: _resolveDriverDocUrl(rawValue),
+        future: blocked ? Future<String?>.value(null) : _resolveDriverDocUrl(rawValue),
         builder: (context, snapshot) {
           final resolvedUrl = snapshot.data;
-          final isLoading = snapshot.connectionState == ConnectionState.waiting;
+          final isLoading =
+              !blocked && snapshot.connectionState == ConnectionState.waiting;
           return AlertDialog(
             shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
             title: Row(
@@ -1412,8 +1556,8 @@ extension _ApplicationsSection on _WebAdminDashboardState {
                         border: Border.all(color: Colors.amber.shade200),
                       ),
                       child: Text(
-                        rawValue.isEmpty
-                            ? 'No file path was recorded for this document.'
+                        blocked
+                            ? 'Document expired or purged — Raw ID and selfie files are deleted upon decision or after 72 hours under RA 10173 / NPC Circular No. 2023-03.'
                             : 'Stored reference: $rawValue\n(File was recorded locally on the mobile device or Storage bucket policy blocked upload.)',
                         style: const TextStyle(fontSize: 12),
                       ),
@@ -1794,70 +1938,99 @@ extension _ApplicationsSection on _WebAdminDashboardState {
 
             const SizedBox(height: 16),
 
-            // Passenger Verification Checklist (ID + 1:1 Face Bio Scan)
-            Container(
-              width: double.infinity,
-              padding: const EdgeInsets.all(14),
-              decoration: BoxDecoration(
-                color: const Color(0xFFF8FAFC),
-                borderRadius: BorderRadius.circular(12),
-                border: Border.all(color: Colors.grey.shade200),
-              ),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  const Row(
-                    children: [
-                      Icon(Icons.fact_check_outlined,
-                          size: 16, color: WebTheme.brandEmerald),
-                      SizedBox(width: 6),
-                      Text(
-                        'Passenger Identity Verification (2 Required Checks)',
+            // Passenger Verification Checklist (hidden once approved)
+            if (!isApproved)
+              Container(
+                width: double.infinity,
+                padding: const EdgeInsets.all(14),
+                decoration: BoxDecoration(
+                  color: const Color(0xFFF8FAFC),
+                  borderRadius: BorderRadius.circular(12),
+                  border: Border.all(color: Colors.grey.shade200),
+                ),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    const Row(
+                      children: [
+                        Icon(Icons.fact_check_outlined,
+                            size: 16, color: WebTheme.brandEmerald),
+                        SizedBox(width: 6),
+                        Text(
+                          'Passenger Identity Verification (2 Required Checks)',
+                          style: TextStyle(
+                            fontSize: 12.5,
+                            fontWeight: FontWeight.w800,
+                            color: Color(0xFF0F172A),
+                          ),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 8),
+                    _buildDocStatusRow(
+                      app: pax,
+                      appKey: paxKey,
+                      columnKey: 'rider_id_photo_url',
+                      title: 'Submitted ID',
+                      detail: (pax['idType'] ?? 'Valid ID').toString(),
+                      isAvailable: idPhotoUrl.isNotEmpty && !_isStagingDocExpired(pax['created_at']),
+                      onView: () => _showDriverAppDocDialog(
+                        context,
+                        'Passenger Submitted ID (${pax['idType'] ?? ''})',
+                        idPhotoUrl.isNotEmpty ? idPhotoUrl : null,
+                        isExpiredOrPurged: _isStagingDocExpired(pax['created_at']),
+                      ),
+                    ),
+                    _buildDocStatusRow(
+                      app: pax,
+                      appKey: paxKey,
+                      columnKey: 'face_bio_scan',
+                      title: '1:1 Face Bio Scan',
+                      detail: faceDetail,
+                      isAvailable: true,
+                      onView: () => _showFaceBioScanDialog(
+                        context,
+                        {
+                          'full_name': pax['name'],
+                          'phone_number': pax['phone_number'],
+                          'role': 'rider',
+                          'profile_photo_url': profilePhotoUrl,
+                          'id_photo_url': idPhotoUrl,
+                          'id_type': pax['idType'] ?? '',
+                        },
+                        pax,
+                        isExpiredOrPurged: _isStagingDocExpired(pax['created_at']),
+                      ),
+                    ),
+                  ],
+                ),
+              )
+            else
+              Container(
+                width: double.infinity,
+                padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+                decoration: BoxDecoration(
+                  color: const Color(0xFFF0FDF4),
+                  borderRadius: BorderRadius.circular(10),
+                  border: Border.all(color: const Color(0xFFBBF7D0)),
+                ),
+                child: const Row(
+                  children: [
+                    Icon(Icons.verified_user_rounded, size: 15, color: Color(0xFF15803D)),
+                    SizedBox(width: 8),
+                    Expanded(
+                      child: Text(
+                        'Verified • Raw ID & live selfie purged after approval (RA 10173 / 72-hr retention policy).',
                         style: TextStyle(
-                          fontSize: 12.5,
-                          fontWeight: FontWeight.w800,
-                          color: Color(0xFF0F172A),
+                          fontSize: 11.5,
+                          fontWeight: FontWeight.w600,
+                          color: Color(0xFF15803D),
                         ),
                       ),
-                    ],
-                  ),
-                  const SizedBox(height: 8),
-                  _buildDocStatusRow(
-                    app: pax,
-                    appKey: paxKey,
-                    columnKey: 'rider_id_photo_url',
-                    title: 'Submitted ID',
-                    detail: (pax['idType'] ?? 'Valid ID').toString(),
-                    isAvailable: idPhotoUrl.isNotEmpty || true,
-                    onView: () => _showDriverAppDocDialog(
-                      context,
-                      'Passenger Submitted ID (${pax['idType'] ?? ''})',
-                      idPhotoUrl.isNotEmpty ? idPhotoUrl : null,
                     ),
-                  ),
-                  _buildDocStatusRow(
-                    app: pax,
-                    appKey: paxKey,
-                    columnKey: 'face_bio_scan',
-                    title: '1:1 Face Bio Scan',
-                    detail: faceDetail,
-                    isAvailable: true,
-                    onView: () => _showFaceBioScanDialog(
-                      context,
-                      {
-                        'full_name': pax['name'],
-                        'phone_number': pax['phone_number'],
-                        'role': 'rider',
-                        'profile_photo_url': profilePhotoUrl,
-                        'id_photo_url': idPhotoUrl,
-                        'id_type': pax['idType'] ?? '',
-                      },
-                      pax,
-                    ),
-                  ),
-                ],
+                  ],
+                ),
               ),
-            ),
 
             if ((pax['note'] ?? '').toString().isNotEmpty) ...[
               const SizedBox(height: 12),
@@ -1957,10 +2130,15 @@ extension _ApplicationsSection on _WebAdminDashboardState {
 
   Future<void> _approvePassengerApp(Map<String, dynamic> pax) async {
     const note = 'Approved by Laoag MINC Officer (ID & 1:1 Face Scan verified).';
+    final rawProfile = (pax['profile_photo_url'] ?? '').toString().trim();
+    final hasRawSelfie = rawProfile.startsWith('storage://driver-documents/');
+    unawaited(_purgeStorageUrls([pax['id_photo_url'], if (hasRawSelfie) rawProfile]));
     try {
       await Supabase.instance.client.from('users').update({
         'verification_status': 'approved',
         'admin_review_note': note,
+        'id_photo_url': null,
+        if (hasRawSelfie) 'profile_photo_url': null,
       }).eq('phone_number', pax['phone_number']);
     } catch (_) {}
 
@@ -1974,6 +2152,8 @@ extension _ApplicationsSection on _WebAdminDashboardState {
       _refresh(() {
         pax['status'] = 'approved';
         pax['note'] = note;
+        pax['id_photo_url'] = '';
+        if (hasRawSelfie) pax['profile_photo_url'] = '';
       });
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
@@ -2112,10 +2292,16 @@ extension _ApplicationsSection on _WebAdminDashboardState {
 
     if (confirmedReason == null) return;
 
+    final rawProfile = (pax['profile_photo_url'] ?? '').toString().trim();
+    final hasRawSelfie = rawProfile.startsWith('storage://driver-documents/');
+    unawaited(_purgeStorageUrls([pax['id_photo_url'], if (hasRawSelfie) rawProfile]));
+
     try {
       await Supabase.instance.client.from('users').update({
         'verification_status': 'rejected',
         'admin_review_note': confirmedReason,
+        'id_photo_url': null,
+        if (hasRawSelfie) 'profile_photo_url': null,
       }).eq('phone_number', pax['phone_number']);
     } catch (_) {}
 
@@ -2129,6 +2315,8 @@ extension _ApplicationsSection on _WebAdminDashboardState {
       _refresh(() {
         pax['status'] = 'rejected';
         pax['note'] = confirmedReason;
+        pax['id_photo_url'] = '';
+        if (hasRawSelfie) pax['profile_photo_url'] = '';
       });
     }
   }
@@ -2206,8 +2394,9 @@ extension _ApplicationsSection on _WebAdminDashboardState {
   void _showFaceBioScanDialog(
     BuildContext context,
     Map<String, dynamic> app,
-    Map<String, dynamic>? faceMatch,
-  ) {
+    Map<String, dynamic>? faceMatch, {
+    bool isExpiredOrPurged = false,
+  }) {
     final similarity = (faceMatch?['similarity'] as num?)?.toDouble();
     final latency = (faceMatch?['latency'] as num?)?.toDouble();
     final status = (faceMatch?['status'] ?? 'pending').toString();
@@ -2269,10 +2458,12 @@ extension _ApplicationsSection on _WebAdminDashboardState {
               SizedBox(
                 height: 180,
                 width: double.infinity,
-                child: url.isEmpty
+                child: (isExpiredOrPurged || url.isEmpty)
                     ? Center(
                         child: Text(
-                          'No photo uploaded',
+                          isExpiredOrPurged
+                              ? 'Purged / Expired\n(RA 10173 72-hr policy)'
+                              : 'No photo uploaded',
                           textAlign: TextAlign.center,
                           style: TextStyle(fontSize: 11.5, color: Colors.grey.shade500),
                         ),
@@ -2319,6 +2510,7 @@ extension _ApplicationsSection on _WebAdminDashboardState {
                       context,
                       vaultTitle,
                       url.isNotEmpty ? url : null,
+                      isExpiredOrPurged: isExpiredOrPurged,
                     );
                   },
                   style: OutlinedButton.styleFrom(
@@ -2564,10 +2756,32 @@ extension _ApplicationsSection on _WebAdminDashboardState {
     final note =
         'Approved by Laoag MINC Officer. Assigned TODA Pila: $selectedToda ($pilaSlot) - $terminalName.';
 
+    final stagingDocCols = <String>[
+      'license_photo_url',
+      'nbi_clearance_url',
+      'police_or_barangay_clearance_url',
+      'fit_to_work_cert_url',
+      'or_photo_url',
+      'cr_photo_url',
+      'owner_authorization_letter_url',
+      'owner_id_photo_url',
+      'vehicle_back_photo_url',
+      'vehicle_left_photo_url',
+      'vehicle_right_photo_url',
+    ];
+    if (!isReassign) {
+      unawaited(_purgeStorageUrls([for (final col in stagingDocCols) app[col]]));
+    }
+
     _refresh(() {
       app['application_status'] = 'approved';
       app['toda_code'] = selectedToda;
       app['admin_notes'] = note;
+      if (!isReassign) {
+        for (final col in stagingDocCols) {
+          app[col] = null;
+        }
+      }
 
       final existingIdx = _driverDirectory.indexWhere(
         (d) =>
@@ -2580,7 +2794,7 @@ extension _ApplicationsSection on _WebAdminDashboardState {
         'phone': app['phone_number'] ?? '',
         'plateNo': app['plate_or_mv_file'] ?? '1204-IN',
         'profile_photo_url': app['profile_photo_url'] ?? '',
-        'status': 'Active & Compliant',
+        'status': 'Offline',
         'complianceRating': 100,
         'tripsToday': 0,
       };
@@ -2606,7 +2820,18 @@ extension _ApplicationsSection on _WebAdminDashboardState {
         'application_status': 'approved',
         'toda_code': selectedToda,
         'admin_notes': note,
+        if (!isReassign)
+          for (final col in stagingDocCols) col: null,
       });
+      if (!isReassign && (app['phone_number'] ?? '').toString().isNotEmpty) {
+        try {
+          await Supabase.instance.client.from('users').update({
+            'verification_status': 'approved',
+            'id_photo_url': null,
+            'profile_photo_url': null,
+          }).eq('phone_number', app['phone_number']);
+        } catch (_) {}
+      }
     } catch (e) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
@@ -2879,9 +3104,28 @@ extension _ApplicationsSection on _WebAdminDashboardState {
                       : selectedReason;
                   if (finalReason.isEmpty) return;
                   Navigator.pop(ctx);
+                  final purgeCols = <String>[
+                    'license_photo_url',
+                    'nbi_clearance_url',
+                    'police_or_barangay_clearance_url',
+                    'fit_to_work_cert_url',
+                    'or_photo_url',
+                    'cr_photo_url',
+                    'owner_authorization_letter_url',
+                    'owner_id_photo_url',
+                    'profile_photo_url',
+                    'vehicle_front_photo_url',
+                    'vehicle_back_photo_url',
+                    'vehicle_left_photo_url',
+                    'vehicle_right_photo_url',
+                  ];
+                  unawaited(_purgeStorageUrls([for (final col in purgeCols) app[col]]));
                   _refresh(() {
                     app['application_status'] = 'rejected';
                     app['admin_notes'] = finalReason;
+                    for (final col in purgeCols) {
+                      app[col] = null;
+                    }
                     _systemAuditLogs.insert(0, {
                       'time': 'Just now',
                       'actor': 'MINC Officer Santos',
@@ -2894,6 +3138,7 @@ extension _ApplicationsSection on _WebAdminDashboardState {
                     await _updateDriverApplicationInSupabase(app, {
                       'application_status': 'rejected',
                       'admin_notes': finalReason,
+                      for (final col in purgeCols) col: null,
                     });
                   } catch (e) {
                     if (mounted) {
@@ -2973,7 +3218,7 @@ extension _ApplicationsSection on _WebAdminDashboardState {
                         children: [
                           Text('Student, Senior Citizen & PWD Municipal Discount (Flat ₱5.00 Off)', style: TextStyle(fontWeight: FontWeight.w700, fontSize: 13.5)),
                           SizedBox(height: 2),
-                          Text('City Ordinance No. 2023-005 (₱20 Reg / ₱15 Disc) & Oct 2026 Provisional Matrix (₱25 Reg / ₱20 Disc) verified via 1:1 ID check.', style: TextStyle(color: Colors.grey, fontSize: 11.5)),
+                          Text('City Ordinance No. 2023-005 (₱20 Reg / ₱15 Disc excl. graduate school; +₱3/km 2nd–4th km, +₱5/km 5th+ km; Children 5–12 yrs ₱10 for 2 boarded together), verified via 1:1 ID check.', style: TextStyle(color: Colors.grey, fontSize: 11.5)),
                         ],
                       ),
                     ),

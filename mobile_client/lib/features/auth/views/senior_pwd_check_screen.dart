@@ -52,7 +52,7 @@ class SeniorPwdCheckScreen extends StatelessWidget {
               ),
               const SizedBox(height: 6),
               const Text(
-                'Senior citizens (60+) and PWDs receive a 20% statutory discount (₱15.00 1st km) under RA 9994 and RA 10754.',
+                'Senior citizens (60+) and PWDs receive the ₱15.00 minimum fare (flat ₱5.00 off under City Ordinance No. 2023-005) with a valid OSCA or PWD ID.',
                 style: TextStyle(
                   color: Colors.black54,
                   fontSize: 13.5,
