@@ -150,8 +150,6 @@ class _PassengerServiceHubScreenState extends State<PassengerServiceHubScreen> {
   }
 
   Widget _buildHomeContent(BuildContext context) {
-    final config = FareCalculatorService.activeConfig;
-
     return Scaffold(
       backgroundColor: const Color(0xFFF8FAFC),
       appBar: AppBar(
@@ -336,9 +334,6 @@ class _PassengerServiceHubScreenState extends State<PassengerServiceHubScreen> {
                 imageAsset: 'assets/images/book_ride_icon.jpg',
                 accentColor: AppTheme.accentEmerald,
                 bgColor: const Color(0xFFE8F8EF),
-                rateText: widget.lockedCategory == PassengerCategory.regular
-                    ? '₱${config.regularFirstKmFare.toStringAsFixed(0)} 1st km • +₱${config.succeedingKmRate.toStringAsFixed(0)}/km (2nd–4th) • +₱${config.fifthKmOnwardRate.toStringAsFixed(0)}/km (5th+)'
-                    : '₱${config.discountedFirstKmFare.toStringAsFixed(0)} 1st km • +₱${config.succeedingKmRate.toStringAsFixed(0)}/km (2nd–4th) • +₱${config.fifthKmOnwardRate.toStringAsFixed(0)}/km (5th+)',
                 onTap: () {
                   Navigator.push(
                     context,
@@ -366,7 +361,6 @@ class _PassengerServiceHubScreenState extends State<PassengerServiceHubScreen> {
                 imageAsset: 'assets/images/pasadeliver_icon.jpg',
                 accentColor: const Color(0xFFD97706),
                 bgColor: const Color(0xFFFEF3C7),
-                rateText: 'Ordinance Distance Rate + Handling Fee',
                 onTap: () {
                   Navigator.push(
                     context,
@@ -398,7 +392,6 @@ class _PassengerServiceHubScreenState extends State<PassengerServiceHubScreen> {
     String? imageAsset,
     required Color accentColor,
     required Color bgColor,
-    required String rateText,
     required VoidCallback onTap,
   }) {
     return InkWell(
@@ -484,31 +477,6 @@ class _PassengerServiceHubScreenState extends State<PassengerServiceHubScreen> {
                 fontSize: 12.5,
                 color: Colors.grey.shade600,
                 height: 1.4,
-              ),
-            ),
-            const SizedBox(height: 12),
-            Container(
-              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
-              decoration: BoxDecoration(
-                color: bgColor,
-                borderRadius: BorderRadius.circular(10),
-              ),
-              child: Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Icon(Icons.sell_rounded, size: 13, color: accentColor),
-                  const SizedBox(width: 6),
-                  Flexible(
-                    child: Text(
-                      rateText,
-                      style: TextStyle(
-                        fontSize: 11,
-                        fontWeight: FontWeight.w800,
-                        color: accentColor,
-                      ),
-                    ),
-                  ),
-                ],
               ),
             ),
           ],

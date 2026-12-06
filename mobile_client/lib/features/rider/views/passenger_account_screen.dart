@@ -4,6 +4,7 @@ import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import '../../../core/app_version.dart';
 import '../../../core/services/session_cache_service.dart';
 import '../../../core/theme/app_theme.dart';
 import '../../auth/views/welcome_onboarding_screen.dart';
@@ -370,7 +371,7 @@ class _PassengerAccountScreenState extends State<PassengerAccountScreen> {
             ),
             const SizedBox(height: 22),
             Text(
-              'PasadaNorte Laoag City • v1.0.0+1',
+              'PasadaNorte Laoag City • v$kAppVersion',
               style: TextStyle(
                 fontSize: 12,
                 color: Colors.grey.shade400,

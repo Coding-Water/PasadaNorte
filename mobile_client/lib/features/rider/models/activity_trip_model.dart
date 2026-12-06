@@ -1,3 +1,5 @@
+import 'package:flutter/foundation.dart';
+
 enum ActivityStatus { ongoing, pasaDeliver, completed, canceled }
 
 class ActivityTrip {
@@ -78,9 +80,22 @@ class ActivityTrip {
   }
 }
 
-/// In-memory repository seeded with realistic Laoag City trips.
+/// In-memory trip history. Starts empty: a new account has no activity until it books.
 class ActivityRepository {
-  static final List<ActivityTrip> _trips = [
+  static final List<ActivityTrip> _trips = [];
+
+  /// Demo fixtures for widget tests only.
+  @visibleForTesting
+  static void seedDemoTripsForTesting() {
+    _trips
+      ..clear()
+      ..addAll(_demoTrips());
+  }
+
+  @visibleForTesting
+  static void clearForTesting() => _trips.clear();
+
+  static List<ActivityTrip> _demoTrips() => [
     // 1. Ongoing trip
     ActivityTrip(
       id: 'TRIP-ONGOING-001',

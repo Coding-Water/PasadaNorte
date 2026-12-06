@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mobile_client/features/fare/services/fare_calculator_service.dart';
+import 'package:mobile_client/features/rider/models/activity_trip_model.dart';
 import 'package:mobile_client/features/rider/views/passenger_activity_screen.dart';
 import 'package:mobile_client/features/rider/views/passenger_service_hub_screen.dart';
 import 'package:mobile_client/features/rider/views/ride_details_screen.dart';
@@ -8,6 +9,8 @@ import 'package:mobile_client/features/rider/views/schedule_pasadeliver_sheet.da
 import 'package:mobile_client/features/rider/views/share_receipt_sheet.dart';
 
 void main() {
+  setUp(ActivityRepository.seedDemoTripsForTesting);
+
   testWidgets('PassengerServiceHubScreen renders Home, Activity, and Account bottom navigation tabs',
       (WidgetTester tester) async {
     tester.view.physicalSize = const Size(1080, 2400);
@@ -36,6 +39,8 @@ void main() {
     expect(find.text('Hello, Juan!'), findsOneWidget);
     expect(find.text('Book a Ride'), findsOneWidget);
     expect(find.text('PasaDeliver (Padala / Pabili)'), findsOneWidget);
+    expect(find.byIcon(Icons.sell_rounded), findsNothing);
+    expect(find.text('Ordinance Distance Rate + Handling Fee'), findsNothing);
 
     // Tap Activity tab
     await tester.tap(find.text('Activity'));
