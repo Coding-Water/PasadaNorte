@@ -11,7 +11,7 @@
 > **PasadaNorte** is an intelligent paratransit dispatch, digital terminal queue (**Digital Pila**), on-device biometric verification, and municipal fare regulation ecosystem developed for **Laoag City, Ilocos Norte**. It connects a **Flutter Mobile Client** (for Commuters and Tricycle Drivers) with a **Flutter Web Command Center** (for Laoag City MINC and TODA Administrators), backed by **Supabase PostgreSQL/PostGIS**, **Deno Edge Functions**, **Android SMS Gateway**, and **GitHub Actions CI/CD**.
 
 - **Live Web Admin Portal (`v1.1.1+3`):** https://coding-water.github.io/PasadaNorte/
-- **Versioned Production Android APKs (`v1.1.2+4`, Flutter `3.47.0`):** https://github.com/Coding-Water/PasadaNorte/releases
+- **Versioned Production Android APKs (`v1.1.3+5`, Flutter `3.47.0`):** https://github.com/Coding-Water/PasadaNorte/releases
 
 ---
 

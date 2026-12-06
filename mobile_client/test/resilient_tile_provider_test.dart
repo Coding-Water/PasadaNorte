@@ -160,6 +160,28 @@ void main() {
       await completer.future.timeout(const Duration(seconds: 2));
     });
 
+    test('deduplicateInFlight resolves without self-deadlocking in whenComplete and clears entry afterwards', () async {
+      int calls = 0;
+      Future<Uint8List> loader() async {
+        calls++;
+        await Future<void>.delayed(const Duration(milliseconds: 10));
+        return Uint8List.fromList([calls, 2, 3, 4]);
+      }
+
+      final f1 = ResilientCachedTileProvider.deduplicateInFlight('tile-1', loader);
+      final f2 = ResilientCachedTileProvider.deduplicateInFlight('tile-1', loader);
+      final results = await Future.wait([f1, f2]).timeout(const Duration(seconds: 1));
+      expect(calls, 1);
+      expect(results[0], Uint8List.fromList([1, 2, 3, 4]));
+      expect(results[1], Uint8List.fromList([1, 2, 3, 4]));
+
+      // Entry was removed after completion, so a subsequent call invokes loader again
+      final r3 = await ResilientCachedTileProvider.deduplicateInFlight('tile-1', loader)
+          .timeout(const Duration(seconds: 1));
+      expect(calls, 2);
+      expect(r3, Uint8List.fromList([2, 2, 3, 4]));
+    });
+
     test('provider initializes non-empty User-Agent header for OSM compliance', () {
       expect(
         ResilientCachedTileProvider.instance.headers['User-Agent'],

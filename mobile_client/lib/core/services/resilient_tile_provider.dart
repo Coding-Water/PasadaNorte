@@ -10,7 +10,7 @@ import 'package:flutter_map/flutter_map.dart';
 /// 2. Deduplicates in-flight requests and shards subdomains (Google `mt0`-`mt3`, Carto `a`-`d`).
 /// 3. Uses bounded `HttpClient` timeouts with request abort + stale socket reset on failure.
 /// 4. Circuit-breaks unhealthy tile hosts (3 failures -> 60s cooldown) across Google, Carto, OSM/Esri.
-/// 5. Evicts failed tiles from Flutter's `ImageCache` and triggers debounced `TileLayer` reloads.
+/// 5. Evicts failed tiles from Flutter's `ImageCache` and triggers debounced reloads.
 class ResilientCachedTileProvider extends TileProvider {
   static final ResilientCachedTileProvider instance =
       ResilientCachedTileProvider._();
@@ -71,8 +71,7 @@ class ResilientCachedTileProvider extends TileProvider {
     } catch (_) {}
   }
 
-  /// Clears failure state (optionally preserving cooldowns) and tells all active [TileLayer]s
-  /// to reload unrendered/errored tiles immediately.
+  /// Clears failure state (optionally preserving cooldowns) and signals reload listeners.
   static void triggerReload({bool clearCooldowns = true}) {
     _autoRetryTimer?.cancel();
     _autoRetryTimer = null;
@@ -256,6 +255,25 @@ class ResilientCachedTileProvider extends TileProvider {
     _hasPendingTileFailures = false;
     _providerFailures.clear();
     _providerCooldownUntil.clear();
+    _inFlight.clear();
+  }
+
+  /// Deduplicates concurrent fetches without returning the removed [Future] from `whenComplete`
+  /// (arrow syntax `_inFlight.remove(key)` would make the future await itself forever).
+  @visibleForTesting
+  static Future<Uint8List> deduplicateInFlight(
+    String key,
+    Future<Uint8List> Function() loader,
+  ) {
+    final existing = _inFlight[key];
+    if (existing != null) return existing;
+
+    final future = loader().whenComplete(() {
+      _inFlight.remove(key);
+    });
+
+    _inFlight[key] = future;
+    return future;
   }
 
   @override
@@ -281,18 +299,15 @@ class ResilientCachedTileProvider extends TileProvider {
     required TileCoordinates coordinates,
     required Map<String, String> headers,
   }) {
-    final existing = _inFlight[primaryUrl];
-    if (existing != null) return existing;
-
-    final future = _fetchTileBytesInternal(
-      primaryUrl: primaryUrl,
-      candidateUrls: candidateUrls,
-      coordinates: coordinates,
-      headers: headers,
-    ).whenComplete(() => _inFlight.remove(primaryUrl));
-
-    _inFlight[primaryUrl] = future;
-    return future;
+    return deduplicateInFlight(
+      primaryUrl,
+      () => _fetchTileBytesInternal(
+        primaryUrl: primaryUrl,
+        candidateUrls: candidateUrls,
+        coordinates: coordinates,
+        headers: headers,
+      ),
+    );
   }
 
   static Future<Uint8List?> _downloadSingleUrl(
@@ -360,11 +375,16 @@ class ResilientCachedTileProvider extends TileProvider {
         _autoRetryAttempt = 0;
         _hasPendingTileFailures = false;
         if (cacheFile != null && !inTest) {
-          unawaited(
-            cacheFile.writeAsBytes(bytes, flush: false).catchError(
-                  (_) => cacheFile!,
-                ),
-          );
+          final targetFile = cacheFile;
+          unawaited(() async {
+            try {
+              final tmp = File(
+                '${targetFile.path}.tmp.${DateTime.now().microsecondsSinceEpoch}',
+              );
+              await tmp.writeAsBytes(bytes, flush: false);
+              await tmp.rename(targetFile.path);
+            } catch (_) {}
+          }());
         }
         return bytes;
       }
