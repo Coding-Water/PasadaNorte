@@ -607,7 +607,7 @@ class _DriverActiveTripScreenState extends State<DriverActiveTripScreen>
     int callSeconds = 0;
     bool isConnected = false;
     bool isMuted = false;
-    bool isSpeaker = true;
+    bool isSpeaker = false;
     _activeCallTimer?.cancel();
     _activeCallTimer = null;
     _activeModalCallSub?.cancel();
@@ -766,31 +766,75 @@ class _DriverActiveTripScreenState extends State<DriverActiveTripScreen>
                           ),
                         ),
                       ] else ...[
-                        IconButton(
-                          onPressed: () {
-                            setCallState(() => isMuted = !isMuted);
-                            WebRtcVoiceCallService.instance.setMuted(isMuted);
-                          },
-                          icon: Icon(
-                            isMuted ? Icons.mic_off_rounded : Icons.mic_rounded,
-                            color: Colors.white,
-                          ),
+                        Column(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            IconButton(
+                              onPressed: () {
+                                setCallState(() => isMuted = !isMuted);
+                                WebRtcVoiceCallService.instance.setMuted(isMuted);
+                              },
+                              style: IconButton.styleFrom(
+                                backgroundColor: isMuted
+                                    ? Colors.white24
+                                    : Colors.white10,
+                              ),
+                              icon: Icon(
+                                isMuted ? Icons.mic_off_rounded : Icons.mic_rounded,
+                                color: Colors.white,
+                              ),
+                            ),
+                            const SizedBox(height: 4),
+                            Text(
+                              isMuted ? 'Muted' : 'Mute',
+                              style: const TextStyle(
+                                color: Colors.white70,
+                                fontSize: 11,
+                              ),
+                            ),
+                          ],
                         ),
                         const SizedBox(width: 12),
-                        IconButton(
-                          onPressed: () {
-                            setCallState(() => isSpeaker = !isSpeaker);
-                            unawaited(
-                              WebRtcVoiceCallService.instance
-                                  .setSpeakerphone(isSpeaker),
-                            );
-                          },
-                          icon: Icon(
-                            isSpeaker ? Icons.volume_up_rounded : Icons.volume_off_rounded,
-                            color: Colors.white,
-                          ),
+                        Column(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            IconButton(
+                              key: const Key('driver_loudspeaker_button'),
+                              onPressed: () {
+                                setCallState(() => isSpeaker = !isSpeaker);
+                                unawaited(
+                                  WebRtcVoiceCallService.instance
+                                      .setSpeakerphone(isSpeaker),
+                                );
+                              },
+                              style: IconButton.styleFrom(
+                                backgroundColor: isSpeaker
+                                    ? AppTheme.accentEmerald
+                                    : Colors.white10,
+                              ),
+                              icon: Icon(
+                                isSpeaker
+                                    ? Icons.volume_up_rounded
+                                    : Icons.volume_down_rounded,
+                                color: Colors.white,
+                              ),
+                            ),
+                            const SizedBox(height: 4),
+                            Text(
+                              isSpeaker ? 'Loudspeaker' : 'Speaker',
+                              style: TextStyle(
+                                color: isSpeaker
+                                    ? const Color(0xFF34D399)
+                                    : Colors.white70,
+                                fontSize: 11,
+                                fontWeight: isSpeaker
+                                    ? FontWeight.w700
+                                    : FontWeight.w500,
+                              ),
+                            ),
+                          ],
                         ),
-                        const SizedBox(width: 12),
+                        const SizedBox(width: 14),
                         Flexible(
                           child: ElevatedButton.icon(
                             onPressed: () {

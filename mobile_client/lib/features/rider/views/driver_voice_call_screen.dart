@@ -25,7 +25,7 @@ class _DriverVoiceCallScreenState extends State<DriverVoiceCallScreen> {
   StreamSubscription<Map<String, dynamic>>? _callSub;
   int _seconds = 0;
   bool _isConnected = false;
-  bool _speakerOn = true;
+  bool _speakerOn = false;
   bool _micMuted = false;
 
   bool _matchesRide(Map<String, dynamic> payload) {
@@ -287,82 +287,130 @@ class _DriverVoiceCallScreenState extends State<DriverVoiceCallScreen> {
                     : Row(
                         mainAxisAlignment: MainAxisAlignment.center,
                         children: [
-                          InkWell(
-                            onTap: () {
-                              SupabaseService.sendTripCallSignal(
-                                callerRole: 'passenger',
-                                callerName: 'Passenger',
-                                callerPhone: '+63 917 849 2038',
-                                state: 'ended',
-                                rideId: widget.rideId,
-                              );
-                              Navigator.pop(context);
-                            },
-                            customBorder: const CircleBorder(),
-                            child: Container(
-                              width: 62,
-                              height: 62,
-                              decoration: const BoxDecoration(
-                                shape: BoxShape.circle,
-                                color: AppTheme.cancelRed,
+                          Column(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              InkWell(
+                                onTap: () {
+                                  SupabaseService.sendTripCallSignal(
+                                    callerRole: 'passenger',
+                                    callerName: 'Passenger',
+                                    callerPhone: '',
+                                    state: 'ended',
+                                    rideId: widget.rideId,
+                                  );
+                                  Navigator.pop(context);
+                                },
+                                customBorder: const CircleBorder(),
+                                child: Container(
+                                  width: 62,
+                                  height: 62,
+                                  decoration: const BoxDecoration(
+                                    shape: BoxShape.circle,
+                                    color: AppTheme.cancelRed,
+                                  ),
+                                  child: const Icon(
+                                    Icons.call_end_rounded,
+                                    color: Colors.white,
+                                    size: 28,
+                                  ),
+                                ),
                               ),
-                              child: const Icon(
-                                Icons.call_end_rounded,
-                                color: Colors.white,
-                                size: 28,
+                              const SizedBox(height: 6),
+                              const Text(
+                                'End',
+                                style: TextStyle(
+                                  color: Colors.white70,
+                                  fontSize: 12,
+                                  fontWeight: FontWeight.w600,
+                                ),
                               ),
-                            ),
+                            ],
                           ),
                           const SizedBox(width: 24),
-                          InkWell(
-                            onTap: () {
-                              setState(() => _speakerOn = !_speakerOn);
-                              unawaited(
-                                WebRtcVoiceCallService.instance
-                                    .setSpeakerphone(_speakerOn),
-                              );
-                            },
-                            customBorder: const CircleBorder(),
-                            child: Container(
-                              width: 62,
-                              height: 62,
-                              decoration: BoxDecoration(
-                                shape: BoxShape.circle,
-                                color: Colors.white.withValues(
-                                    alpha: _speakerOn ? 0.35 : 0.18),
+                          Column(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              InkWell(
+                                key: const Key('passenger_loudspeaker_button'),
+                                onTap: () {
+                                  setState(() => _speakerOn = !_speakerOn);
+                                  unawaited(
+                                    WebRtcVoiceCallService.instance
+                                        .setSpeakerphone(_speakerOn),
+                                  );
+                                },
+                                customBorder: const CircleBorder(),
+                                child: Container(
+                                  width: 62,
+                                  height: 62,
+                                  decoration: BoxDecoration(
+                                    shape: BoxShape.circle,
+                                    color: _speakerOn
+                                        ? AppTheme.accentEmerald
+                                        : Colors.white.withValues(alpha: 0.18),
+                                  ),
+                                  child: Icon(
+                                    _speakerOn
+                                        ? Icons.volume_up_rounded
+                                        : Icons.volume_down_rounded,
+                                    color: Colors.white,
+                                    size: 26,
+                                  ),
+                                ),
                               ),
-                              child: Icon(
-                                _speakerOn
-                                    ? Icons.volume_up_rounded
-                                    : Icons.volume_off_rounded,
-                                color: Colors.white,
-                                size: 26,
+                              const SizedBox(height: 6),
+                              Text(
+                                _speakerOn ? 'Loudspeaker' : 'Speaker',
+                                style: TextStyle(
+                                  color: _speakerOn
+                                      ? Colors.white
+                                      : Colors.white70,
+                                  fontSize: 12,
+                                  fontWeight: FontWeight.w600,
+                                ),
                               ),
-                            ),
+                            ],
                           ),
                           const SizedBox(width: 24),
-                          InkWell(
-                            onTap: () {
-                              setState(() => _micMuted = !_micMuted);
-                              WebRtcVoiceCallService.instance.setMuted(_micMuted);
-                            },
-                            customBorder: const CircleBorder(),
-                            child: Container(
-                              width: 62,
-                              height: 62,
-                              decoration: BoxDecoration(
-                                shape: BoxShape.circle,
-                                color: Colors.white.withValues(
-                                    alpha: _micMuted ? 0.35 : 0.18),
+                          Column(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              InkWell(
+                                onTap: () {
+                                  setState(() => _micMuted = !_micMuted);
+                                  WebRtcVoiceCallService.instance
+                                      .setMuted(_micMuted);
+                                },
+                                customBorder: const CircleBorder(),
+                                child: Container(
+                                  width: 62,
+                                  height: 62,
+                                  decoration: BoxDecoration(
+                                    shape: BoxShape.circle,
+                                    color: _micMuted
+                                        ? Colors.white.withValues(alpha: 0.35)
+                                        : Colors.white.withValues(alpha: 0.18),
+                                  ),
+                                  child: Icon(
+                                    _micMuted
+                                        ? Icons.mic_off_rounded
+                                        : Icons.mic_rounded,
+                                    color: Colors.white,
+                                    size: 26,
+                                  ),
+                                ),
                               ),
-                              child: Icon(
-                                _micMuted
-                                    ? Icons.mic_off_rounded
-                                    : Icons.mic_rounded,
-                                color: Colors.white,
-                                size: 26,
+                              const SizedBox(height: 6),
+                              Text(
+                                _micMuted ? 'Muted' : 'Mute',
+                                style: const TextStyle(
+                                  color: Colors.white70,
+                                  fontSize: 12,
+                                  fontWeight: FontWeight.w600,
+                                ),
                               ),
-                            ),
+                            ],
                           ),
                         ],
                       ),

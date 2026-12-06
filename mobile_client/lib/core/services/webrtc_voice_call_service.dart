@@ -29,6 +29,7 @@ class WebRtcVoiceCallService {
   String? _rideId;
 
   bool _remoteDescriptionSet = false;
+  bool _speakerOn = false;
   final List<RTCIceCandidate> _pendingRemoteIce = [];
   Map<String, dynamic>? _pendingOffer;
 
@@ -105,6 +106,7 @@ class WebRtcVoiceCallService {
     _localName = localName;
     _localPhone = localPhone;
     _rideId = rideId;
+    _speakerOn = speakerOn;
     errorNotifier.value = null;
     mediaConnectedNotifier.value = false;
 
@@ -146,6 +148,8 @@ class WebRtcVoiceCallService {
       _pc!.onConnectionState = (RTCPeerConnectionState state) {
         if (state == RTCPeerConnectionState.RTCPeerConnectionStateConnected) {
           mediaConnectedNotifier.value = true;
+          // Re-apply loudspeaker routing once WebRTC media connects on Android.
+          unawaited(setSpeakerphone(_speakerOn));
         } else if (state ==
                 RTCPeerConnectionState.RTCPeerConnectionStateFailed ||
             state ==
@@ -154,7 +158,7 @@ class WebRtcVoiceCallService {
         }
       };
 
-      await setSpeakerphone(speakerOn);
+      await setSpeakerphone(_speakerOn);
     } catch (e) {
       errorNotifier.value = 'Audio connection failed ($e)';
       debugPrint('WebRTC peerConnection init error: $e');
@@ -272,8 +276,12 @@ class WebRtcVoiceCallService {
   }
 
   Future<void> setSpeakerphone(bool on) async {
+    _speakerOn = on;
     if (SupabaseService.debugForceOnlineForCall != null || kIsWeb) return;
     try {
+      await Helper.setAndroidAudioConfiguration(
+        AndroidAudioConfiguration.communication,
+      );
       await Helper.setSpeakerphoneOn(on);
     } catch (_) {}
   }
