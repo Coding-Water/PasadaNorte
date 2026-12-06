@@ -1,0 +1,304 @@
+import 'dart:async';
+import 'package:flutter/foundation.dart';
+import 'package:flutter_webrtc/flutter_webrtc.dart';
+import 'supabase_service.dart';
+
+/// Shared audio-only WebRTC voice call engine using Supabase Realtime
+/// (`trip_call_signal`) for SDP / ICE signaling. Lets drivers and passengers
+/// talk over Wi-Fi or mobile data without cellular call load.
+class WebRtcVoiceCallService {
+  WebRtcVoiceCallService._();
+  static final WebRtcVoiceCallService instance = WebRtcVoiceCallService._();
+
+  static const Map<String, dynamic> _iceConfig = {
+    'iceServers': [
+      {'urls': 'stun:stun.l.google.com:19302'},
+      {'urls': 'stun:stun1.l.google.com:19302'},
+      {'urls': 'stun:stun2.l.google.com:19302'},
+    ],
+    'sdpSemantics': 'unified-plan',
+  };
+
+  RTCPeerConnection? _pc;
+  MediaStream? _localStream;
+  StreamSubscription<Map<String, dynamic>>? _signalSub;
+
+  String? _localRole;
+  String? _localName;
+  String? _localPhone;
+  String? _rideId;
+
+  bool _remoteDescriptionSet = false;
+  final List<RTCIceCandidate> _pendingRemoteIce = [];
+  Map<String, dynamic>? _pendingOffer;
+
+  final ValueNotifier<bool> mediaConnectedNotifier = ValueNotifier<bool>(false);
+  final ValueNotifier<String?> errorNotifier = ValueNotifier<String?>(null);
+
+  bool _matchesRide(Map<String, dynamic> signal) {
+    final incoming = (signal['ride_id'] ?? '').toString();
+    return incoming.isEmpty || _rideId == null || _rideId!.isEmpty || incoming == _rideId;
+  }
+
+  /// Starts WebRTC audio as the caller (invoked once callee accepts).
+  Future<void> startAsCaller({
+    required String localRole,
+    required String localName,
+    required String localPhone,
+    String? rideId,
+    bool speakerOn = true,
+  }) async {
+    if (SupabaseService.debugForceOnlineForCall != null || kIsWeb) return;
+    await _initSession(
+      localRole: localRole,
+      localName: localName,
+      localPhone: localPhone,
+      rideId: rideId,
+      speakerOn: speakerOn,
+    );
+    if (_pc == null) return;
+    try {
+      final offer = await _pc!.createOffer({'offerToReceiveAudio': true});
+      await _pc!.setLocalDescription(offer);
+      await _sendWebRtcSignal('webrtc_offer', {
+        'sdp': offer.sdp,
+        'type': offer.type,
+      });
+    } catch (e) {
+      errorNotifier.value = 'Could not start Wi-Fi/Data audio ($e)';
+      debugPrint('WebRTC createOffer error: $e');
+    }
+  }
+
+  /// Prepares WebRTC audio as the callee (invoked when tapping Answer).
+  Future<void> prepareAsCallee({
+    required String localRole,
+    required String localName,
+    required String localPhone,
+    String? rideId,
+    bool speakerOn = true,
+  }) async {
+    if (SupabaseService.debugForceOnlineForCall != null || kIsWeb) return;
+    await _initSession(
+      localRole: localRole,
+      localName: localName,
+      localPhone: localPhone,
+      rideId: rideId,
+      speakerOn: speakerOn,
+    );
+    if (_pendingOffer != null) {
+      final offer = _pendingOffer!;
+      _pendingOffer = null;
+      await _handleRemoteOffer(offer);
+    }
+  }
+
+  Future<void> _initSession({
+    required String localRole,
+    required String localName,
+    required String localPhone,
+    String? rideId,
+    required bool speakerOn,
+  }) async {
+    await hangUp();
+    _localRole = localRole;
+    _localName = localName;
+    _localPhone = localPhone;
+    _rideId = rideId;
+    errorNotifier.value = null;
+    mediaConnectedNotifier.value = false;
+
+    // Subscribe to signaling BEFORE opening mic so an early offer is buffered.
+    _signalSub = SupabaseService.onTripCallSignal.listen(_onSignal);
+
+    try {
+      _localStream = await navigator.mediaDevices.getUserMedia({
+        'audio': {
+          'echoCancellation': true,
+          'noiseSuppression': true,
+          'autoGainControl': true,
+        },
+        'video': false,
+      });
+    } catch (e) {
+      errorNotifier.value = 'Microphone permission required for Wi-Fi/Data call.';
+      debugPrint('WebRTC getUserMedia error: $e');
+      return;
+    }
+
+    try {
+      _pc = await createPeerConnection(_iceConfig);
+      for (final track in _localStream!.getAudioTracks()) {
+        await _pc!.addTrack(track, _localStream!);
+      }
+
+      _pc!.onIceCandidate = (RTCIceCandidate candidate) {
+        if (candidate.candidate == null || candidate.candidate!.isEmpty) return;
+        unawaited(
+          _sendWebRtcSignal('webrtc_ice', {
+            'candidate': candidate.candidate,
+            'sdpMid': candidate.sdpMid,
+            'sdpMLineIndex': candidate.sdpMLineIndex,
+          }),
+        );
+      };
+
+      _pc!.onConnectionState = (RTCPeerConnectionState state) {
+        if (state == RTCPeerConnectionState.RTCPeerConnectionStateConnected) {
+          mediaConnectedNotifier.value = true;
+        } else if (state ==
+                RTCPeerConnectionState.RTCPeerConnectionStateFailed ||
+            state ==
+                RTCPeerConnectionState.RTCPeerConnectionStateDisconnected) {
+          mediaConnectedNotifier.value = false;
+        }
+      };
+
+      await setSpeakerphone(speakerOn);
+    } catch (e) {
+      errorNotifier.value = 'Audio connection failed ($e)';
+      debugPrint('WebRTC peerConnection init error: $e');
+    }
+  }
+
+  void _onSignal(Map<String, dynamic> signal) {
+    if (!_matchesRide(signal)) return;
+    final senderRole = (signal['caller_role'] ?? '').toString();
+    if (senderRole == _localRole) return; // Ignore our own echoed signals
+
+    final state = (signal['state'] ?? '').toString();
+    final webrtc = signal['webrtc'];
+    if (webrtc is! Map) return;
+    final data = Map<String, dynamic>.from(webrtc);
+
+    if (state == 'webrtc_offer') {
+      if (_pc == null) {
+        _pendingOffer = data;
+      } else {
+        unawaited(_handleRemoteOffer(data));
+      }
+    } else if (state == 'webrtc_answer') {
+      unawaited(_handleRemoteAnswer(data));
+    } else if (state == 'webrtc_ice') {
+      unawaited(_handleRemoteIce(data));
+    }
+  }
+
+  Future<void> _handleRemoteOffer(Map<String, dynamic> data) async {
+    if (_pc == null) return;
+    try {
+      final sdp = (data['sdp'] ?? '').toString();
+      final type = (data['type'] ?? 'offer').toString();
+      if (sdp.isEmpty) return;
+      await _pc!.setRemoteDescription(RTCSessionDescription(sdp, type));
+      _remoteDescriptionSet = true;
+      await _flushPendingIce();
+      final answer = await _pc!.createAnswer({'offerToReceiveAudio': true});
+      await _pc!.setLocalDescription(answer);
+      await _sendWebRtcSignal('webrtc_answer', {
+        'sdp': answer.sdp,
+        'type': answer.type,
+      });
+    } catch (e) {
+      errorNotifier.value = 'Could not answer Wi-Fi/Data audio ($e)';
+      debugPrint('WebRTC handleRemoteOffer error: $e');
+    }
+  }
+
+  Future<void> _handleRemoteAnswer(Map<String, dynamic> data) async {
+    if (_pc == null) return;
+    try {
+      final sdp = (data['sdp'] ?? '').toString();
+      final type = (data['type'] ?? 'answer').toString();
+      if (sdp.isEmpty) return;
+      await _pc!.setRemoteDescription(RTCSessionDescription(sdp, type));
+      _remoteDescriptionSet = true;
+      await _flushPendingIce();
+    } catch (e) {
+      debugPrint('WebRTC handleRemoteAnswer error: $e');
+    }
+  }
+
+  Future<void> _handleRemoteIce(Map<String, dynamic> data) async {
+    final candStr = (data['candidate'] ?? '').toString();
+    if (candStr.isEmpty) return;
+    final candidate = RTCIceCandidate(
+      candStr,
+      data['sdpMid']?.toString(),
+      (data['sdpMLineIndex'] as num?)?.toInt(),
+    );
+    if (_pc == null || !_remoteDescriptionSet) {
+      _pendingRemoteIce.add(candidate);
+      return;
+    }
+    try {
+      await _pc!.addCandidate(candidate);
+    } catch (e) {
+      debugPrint('WebRTC addCandidate error: $e');
+    }
+  }
+
+  Future<void> _flushPendingIce() async {
+    if (_pc == null || _pendingRemoteIce.isEmpty) return;
+    final queued = List<RTCIceCandidate>.from(_pendingRemoteIce);
+    _pendingRemoteIce.clear();
+    for (final c in queued) {
+      try {
+        await _pc!.addCandidate(c);
+      } catch (_) {}
+    }
+  }
+
+  Future<void> _sendWebRtcSignal(
+    String state,
+    Map<String, dynamic> webrtcData,
+  ) async {
+    await SupabaseService.sendTripCallSignal(
+      callerRole: _localRole ?? 'passenger',
+      callerName: _localName ?? '',
+      callerPhone: _localPhone ?? '',
+      state: state,
+      rideId: _rideId,
+      webrtcData: webrtcData,
+    );
+  }
+
+  void setMuted(bool muted) {
+    final tracks = _localStream?.getAudioTracks();
+    if (tracks == null) return;
+    for (final t in tracks) {
+      t.enabled = !muted;
+    }
+  }
+
+  Future<void> setSpeakerphone(bool on) async {
+    if (SupabaseService.debugForceOnlineForCall != null || kIsWeb) return;
+    try {
+      await Helper.setSpeakerphoneOn(on);
+    } catch (_) {}
+  }
+
+  Future<void> hangUp() async {
+    await _signalSub?.cancel();
+    _signalSub = null;
+    _remoteDescriptionSet = false;
+    _pendingRemoteIce.clear();
+    _pendingOffer = null;
+    mediaConnectedNotifier.value = false;
+
+    try {
+      if (_localStream != null) {
+        for (final t in _localStream!.getTracks()) {
+          await t.stop();
+        }
+        await _localStream!.dispose();
+      }
+    } catch (_) {}
+    _localStream = null;
+
+    try {
+      await _pc?.close();
+    } catch (_) {}
+    _pc = null;
+  }
+}

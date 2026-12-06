@@ -9,6 +9,7 @@ import '../../../core/services/driver_stats_service.dart';
 import '../../../core/services/location_service.dart';
 import '../../../core/services/resilient_tile_provider.dart';
 import '../../../core/services/supabase_service.dart';
+import '../../../core/services/webrtc_voice_call_service.dart';
 import '../../../core/services/system_notification_service.dart';
 import '../../../core/services/toda_queue_service.dart';
 import '../../../core/theme/app_theme.dart';
@@ -562,37 +563,20 @@ class _DriverActiveTripScreenState extends State<DriverActiveTripScreen>
 
   Future<void> _startPassengerCall() async {
     final passengerPhone = _resolvedPassengerPhone;
-    // On live devices (outside test overrides), place a real phone call via the
-    // native dialer because the app does not bundle a WebRTC audio engine.
-    if (SupabaseService.debugForceOnlineForCall == null) {
+    final hasOnline = await SupabaseService.hasWifiOrDataForCall();
+    if (!mounted) return;
+    if (!hasOnline) {
       if (passengerPhone.isEmpty) {
         ScaffoldMessenger.of(context)
           ..hideCurrentSnackBar()
           ..showSnackBar(
             const SnackBar(
-              content: Text('Passenger phone number is unavailable for this ride.'),
+              content: Text('No Wi-Fi/Data and passenger phone number is unavailable.'),
               backgroundColor: AppTheme.cancelRed,
             ),
           );
         return;
       }
-      final launched = await SupabaseService.launchCellularPhoneCall(passengerPhone);
-      if (!mounted) return;
-      if (!launched) {
-        ScaffoldMessenger.of(context)
-          ..hideCurrentSnackBar()
-          ..showSnackBar(
-            SnackBar(
-              content: Text('Could not open phone dialer for $passengerPhone.'),
-              backgroundColor: AppTheme.cancelRed,
-            ),
-          );
-      }
-      return;
-    }
-    final hasOnline = await SupabaseService.hasWifiOrDataForCall();
-    if (!mounted) return;
-    if (!hasOnline) {
       await SupabaseService.launchCellularPhoneCall(passengerPhone);
       if (!mounted) return;
       ScaffoldMessenger.of(context)
@@ -657,11 +641,25 @@ class _DriverActiveTripScreenState extends State<DriverActiveTripScreen>
             final state = (signal['state'] ?? '').toString();
             final callerRole = (signal['caller_role'] ?? '').toString();
             if (state == 'accepted') {
-              setCallState(() => isConnected = true);
+              if (!isConnected) {
+                setCallState(() => isConnected = true);
+                if (!isIncoming && callerRole == 'passenger') {
+                  unawaited(
+                    WebRtcVoiceCallService.instance.startAsCaller(
+                      localRole: 'driver',
+                      localName: widget.driverName,
+                      localPhone: _resolvedDriverPhone,
+                      rideId: widget.rideId,
+                      speakerOn: isSpeaker,
+                    ),
+                  );
+                }
+              }
             } else if ((state == 'declined' || state == 'ended') &&
                 callerRole == 'passenger') {
               _activeCallTimer?.cancel();
               _activeModalCallSub?.cancel();
+              unawaited(WebRtcVoiceCallService.instance.hangUp());
               if (Navigator.of(ctx, rootNavigator: true).canPop()) {
                 Navigator.of(ctx, rootNavigator: true).pop();
               }
@@ -741,10 +739,19 @@ class _DriverActiveTripScreenState extends State<DriverActiveTripScreen>
                           child: ElevatedButton.icon(
                             onPressed: () {
                               setCallState(() => isConnected = true);
+                              unawaited(
+                                WebRtcVoiceCallService.instance.prepareAsCallee(
+                                  localRole: 'driver',
+                                  localName: widget.driverName,
+                                  localPhone: _resolvedDriverPhone,
+                                  rideId: widget.rideId,
+                                  speakerOn: isSpeaker,
+                                ),
+                              );
                               SupabaseService.sendTripCallSignal(
                                 callerRole: 'driver',
                                 callerName: widget.driverName,
-                                callerPhone: '+63 917 840 2291',
+                                callerPhone: _resolvedDriverPhone,
                                 state: 'accepted',
                                 rideId: widget.rideId,
                               );
@@ -760,7 +767,10 @@ class _DriverActiveTripScreenState extends State<DriverActiveTripScreen>
                         ),
                       ] else ...[
                         IconButton(
-                          onPressed: () => setCallState(() => isMuted = !isMuted),
+                          onPressed: () {
+                            setCallState(() => isMuted = !isMuted);
+                            WebRtcVoiceCallService.instance.setMuted(isMuted);
+                          },
                           icon: Icon(
                             isMuted ? Icons.mic_off_rounded : Icons.mic_rounded,
                             color: Colors.white,
@@ -768,7 +778,13 @@ class _DriverActiveTripScreenState extends State<DriverActiveTripScreen>
                         ),
                         const SizedBox(width: 12),
                         IconButton(
-                          onPressed: () => setCallState(() => isSpeaker = !isSpeaker),
+                          onPressed: () {
+                            setCallState(() => isSpeaker = !isSpeaker);
+                            unawaited(
+                              WebRtcVoiceCallService.instance
+                                  .setSpeakerphone(isSpeaker),
+                            );
+                          },
                           icon: Icon(
                             isSpeaker ? Icons.volume_up_rounded : Icons.volume_off_rounded,
                             color: Colors.white,
@@ -780,10 +796,11 @@ class _DriverActiveTripScreenState extends State<DriverActiveTripScreen>
                             onPressed: () {
                               _activeCallTimer?.cancel();
                               _activeModalCallSub?.cancel();
+                              unawaited(WebRtcVoiceCallService.instance.hangUp());
                               SupabaseService.sendTripCallSignal(
                                 callerRole: 'driver',
                                 callerName: widget.driverName,
-                                callerPhone: '+63 917 840 2291',
+                                callerPhone: _resolvedDriverPhone,
                                 state: 'ended',
                                 rideId: widget.rideId,
                               );
@@ -806,7 +823,20 @@ class _DriverActiveTripScreenState extends State<DriverActiveTripScreen>
                     onPressed: () async {
                       _activeCallTimer?.cancel();
                       _activeModalCallSub?.cancel();
+                      await WebRtcVoiceCallService.instance.hangUp();
+                      if (!ctx.mounted) return;
                       Navigator.of(ctx, rootNavigator: true).pop();
+                      if (_resolvedPassengerPhone.isEmpty) {
+                        if (mounted) {
+                          ScaffoldMessenger.of(context).showSnackBar(
+                            const SnackBar(
+                              content: Text('Passenger phone number is unavailable.'),
+                              backgroundColor: AppTheme.cancelRed,
+                            ),
+                          );
+                        }
+                        return;
+                      }
                       await SupabaseService.launchCellularPhoneCall(_resolvedPassengerPhone);
                     },
                     icon: const Icon(Icons.phone_forwarded_rounded, size: 16, color: Colors.white70),
@@ -824,6 +854,7 @@ class _DriverActiveTripScreenState extends State<DriverActiveTripScreen>
     ).whenComplete(() {
       _activeCallTimer?.cancel();
       _activeModalCallSub?.cancel();
+      unawaited(WebRtcVoiceCallService.instance.hangUp());
       _isCallDialogOpen = false;
     });
   }

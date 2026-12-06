@@ -1299,6 +1299,7 @@ class SupabaseService {
     required String callerPhone,
     required String state,
     String? rideId,
+    Map<String, dynamic>? webrtcData,
   }) async {
     final payload = <String, dynamic>{
       if (rideId != null && rideId.isNotEmpty) 'ride_id': rideId,
@@ -1306,6 +1307,7 @@ class SupabaseService {
       'caller_name': callerName,
       'caller_phone': callerPhone,
       'state': state,
+      if (webrtcData != null) 'webrtc': webrtcData,
       'sent_at': DateTime.now().toIso8601String(),
     };
     _tripCallSignalStreamController.add(payload);

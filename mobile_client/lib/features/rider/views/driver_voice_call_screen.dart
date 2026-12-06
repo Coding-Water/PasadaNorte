@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'package:flutter/material.dart';
 import '../../../core/services/supabase_service.dart';
+import '../../../core/services/webrtc_voice_call_service.dart';
 import '../../../core/theme/app_theme.dart';
 
 class DriverVoiceCallScreen extends StatefulWidget {
@@ -48,11 +49,25 @@ class _DriverVoiceCallScreenState extends State<DriverVoiceCallScreen> {
       final state = (signal['state'] ?? '').toString();
       final callerRole = (signal['caller_role'] ?? '').toString();
       if (state == 'accepted') {
-        setState(() => _isConnected = true);
+        if (!_isConnected) {
+          setState(() => _isConnected = true);
+          if (!widget.isIncoming && callerRole == 'driver') {
+            unawaited(
+              WebRtcVoiceCallService.instance.startAsCaller(
+                localRole: 'passenger',
+                localName: 'Passenger',
+                localPhone: '',
+                rideId: widget.rideId,
+                speakerOn: _speakerOn,
+              ),
+            );
+          }
+        }
       } else if ((state == 'declined' || state == 'ended') &&
           callerRole == 'driver') {
         _callTimer?.cancel();
         _callSub?.cancel();
+        unawaited(WebRtcVoiceCallService.instance.hangUp());
         if (Navigator.of(context).canPop()) {
           Navigator.of(context).pop();
         }
@@ -64,6 +79,7 @@ class _DriverVoiceCallScreenState extends State<DriverVoiceCallScreen> {
   void dispose() {
     _callTimer?.cancel();
     _callSub?.cancel();
+    unawaited(WebRtcVoiceCallService.instance.hangUp());
     super.dispose();
   }
 
@@ -159,11 +175,32 @@ class _DriverVoiceCallScreenState extends State<DriverVoiceCallScreen> {
                       fontWeight: FontWeight.w500,
                     ),
                   ),
+                  ValueListenableBuilder<String?>(
+                    valueListenable: WebRtcVoiceCallService.instance.errorNotifier,
+                    builder: (_, err, __) {
+                      if (err == null || err.isEmpty) return const SizedBox.shrink();
+                      return Padding(
+                        padding: const EdgeInsets.only(top: 10, left: 24, right: 24),
+                        child: Text(
+                          err,
+                          textAlign: TextAlign.center,
+                          style: const TextStyle(
+                            color: Color(0xFFFDE68A),
+                            fontSize: 12.5,
+                            fontWeight: FontWeight.w600,
+                          ),
+                        ),
+                      );
+                    },
+                  ),
                 ],
               ),
               Padding(
-                padding: const EdgeInsets.only(bottom: 42, left: 24, right: 24),
-                child: widget.isIncoming && !_isConnected
+                padding: const EdgeInsets.only(bottom: 24, left: 24, right: 24),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    widget.isIncoming && !_isConnected
                     ? Row(
                         mainAxisAlignment: MainAxisAlignment.center,
                         children: [
@@ -206,10 +243,19 @@ class _DriverVoiceCallScreenState extends State<DriverVoiceCallScreen> {
                             child: ElevatedButton.icon(
                               onPressed: () {
                                 setState(() => _isConnected = true);
+                                unawaited(
+                                  WebRtcVoiceCallService.instance.prepareAsCallee(
+                                    localRole: 'passenger',
+                                    localName: 'Passenger',
+                                    localPhone: '',
+                                    rideId: widget.rideId,
+                                    speakerOn: _speakerOn,
+                                  ),
+                                );
                                 SupabaseService.sendTripCallSignal(
                                   callerRole: 'passenger',
                                   callerName: 'Passenger',
-                                  callerPhone: '+63 917 849 2038',
+                                  callerPhone: '',
                                   state: 'accepted',
                                   rideId: widget.rideId,
                                 );
@@ -269,8 +315,13 @@ class _DriverVoiceCallScreenState extends State<DriverVoiceCallScreen> {
                           ),
                           const SizedBox(width: 24),
                           InkWell(
-                            onTap: () =>
-                                setState(() => _speakerOn = !_speakerOn),
+                            onTap: () {
+                              setState(() => _speakerOn = !_speakerOn);
+                              unawaited(
+                                WebRtcVoiceCallService.instance
+                                    .setSpeakerphone(_speakerOn),
+                              );
+                            },
                             customBorder: const CircleBorder(),
                             child: Container(
                               width: 62,
@@ -291,7 +342,10 @@ class _DriverVoiceCallScreenState extends State<DriverVoiceCallScreen> {
                           ),
                           const SizedBox(width: 24),
                           InkWell(
-                            onTap: () => setState(() => _micMuted = !_micMuted),
+                            onTap: () {
+                              setState(() => _micMuted = !_micMuted);
+                              WebRtcVoiceCallService.instance.setMuted(_micMuted);
+                            },
                             customBorder: const CircleBorder(),
                             child: Container(
                               width: 62,
@@ -312,6 +366,36 @@ class _DriverVoiceCallScreenState extends State<DriverVoiceCallScreen> {
                           ),
                         ],
                       ),
+                    const SizedBox(height: 14),
+                    TextButton.icon(
+                      onPressed: () async {
+                        final phone = (widget.driverData['phone'] ?? '').trim();
+                        await WebRtcVoiceCallService.instance.hangUp();
+                        if (!context.mounted) return;
+                        if (phone.isEmpty) {
+                          ScaffoldMessenger.of(context).showSnackBar(
+                            const SnackBar(
+                              content: Text('Driver phone number is unavailable.'),
+                              backgroundColor: AppTheme.cancelRed,
+                            ),
+                          );
+                          return;
+                        }
+                        Navigator.pop(context);
+                        await SupabaseService.launchCellularPhoneCall(phone);
+                      },
+                      icon: const Icon(
+                        Icons.phone_forwarded_rounded,
+                        size: 16,
+                        color: Colors.white70,
+                      ),
+                      label: const Text(
+                        'Weak signal? Switch to Mobile Phone Call',
+                        style: TextStyle(color: Colors.white70, fontSize: 12),
+                      ),
+                    ),
+                  ],
+                ),
               ),
             ],
           ),

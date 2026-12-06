@@ -928,43 +928,28 @@ class _LiveRideTrackingScreenState extends State<LiveRideTrackingScreen>
     });
   }
 
-  // Voice Call Screen (launches native phone dialer on live devices for real audio;
-  // preserves Wi-Fi/Data signaling flow when debugForceOnlineForCall is set in tests)
+  // Voice Call Screen: Wi-Fi / Data WebRTC audio call first (zero call load),
+  // with automatic fallback to cellular phone dialer (`tel:`) when offline.
   Future<void> _openDriverVoiceCallScreen() async {
     if (_isCallScreenOpen) return;
     final rawDriverPhone = (_matchedDriver['phone'] ?? '').trim();
     final driverPhone = rawDriverPhone.isNotEmpty
         ? rawDriverPhone
         : (SupabaseService.debugForceOnlineForCall != null ? '+639178402291' : '');
-    if (SupabaseService.debugForceOnlineForCall == null) {
+    final hasOnline = await SupabaseService.hasWifiOrDataForCall();
+    if (!mounted) return;
+    if (!hasOnline) {
       if (driverPhone.isEmpty) {
         ScaffoldMessenger.of(context)
           ..hideCurrentSnackBar()
           ..showSnackBar(
             const SnackBar(
-              content: Text('Driver phone number is unavailable for this ride.'),
+              content: Text('No Wi-Fi/Data and driver phone number is unavailable.'),
               backgroundColor: AppTheme.cancelRed,
             ),
           );
         return;
       }
-      final launched = await SupabaseService.launchCellularPhoneCall(driverPhone);
-      if (!mounted) return;
-      if (!launched) {
-        ScaffoldMessenger.of(context)
-          ..hideCurrentSnackBar()
-          ..showSnackBar(
-            SnackBar(
-              content: Text('Could not open phone dialer for $driverPhone.'),
-              backgroundColor: AppTheme.cancelRed,
-            ),
-          );
-      }
-      return;
-    }
-    final hasOnline = await SupabaseService.hasWifiOrDataForCall();
-    if (!mounted) return;
-    if (!hasOnline) {
       await SupabaseService.launchCellularPhoneCall(driverPhone);
       if (!mounted) return;
       ScaffoldMessenger.of(context)

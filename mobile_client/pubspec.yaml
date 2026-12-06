@@ -1,7 +1,7 @@
 name: mobile_client
 description: "Mobile client for PasadaNorte."
 publish_to: 'none'
-version: 1.1.5+7
+version: 1.1.6+8
 
 environment:
   sdk: '>=3.0.0 <4.0.0'
@@ -26,6 +26,7 @@ dependencies:
   file_picker: ^13.3.3
   tflite_flutter: ^0.12.1
   image: ^4.13.1
+  flutter_webrtc: ^1.7.0
 
 dev_dependencies:
   flutter_test:
