@@ -48,6 +48,7 @@ class _DriverMapDutyScreenState extends State<DriverMapDutyScreen>
   StreamSubscription<Position>? _driverGpsSub;
   Timer? _presenceHeartbeatTimer;
   Timer? _pilaDwellTimer;
+  Timer? _fifoDispatchDelayTimer;
   DateTime? _terminalEnteredAt;
   String? _queuedTerminalId;
 
@@ -514,9 +515,44 @@ class _DriverMapDutyScreenState extends State<DriverMapDutyScreen>
       SupabaseService.getDispatchChannel();
       _rideRequestedSubscription =
           SupabaseService.onRideRequested.listen((payload) {
-        if (_isOnline && mounted && !_isDispatchDialogOpen && !_isOnActiveTrip) {
-          _handleIncomingRealRideRequest(payload);
+        if (!_isOnline || !mounted || _isDispatchDialogOpen || _isOnActiveTrip) {
+          return;
         }
+        final delaySeconds = TodaQueueService.computeDispatchDelaySeconds(
+          queuedTerminalId: _queuedTerminalId,
+          driverName: widget.fullName,
+        );
+        if (delaySeconds <= 0) {
+          _handleIncomingRealRideRequest(payload);
+          return;
+        }
+        final rideId = (payload['ride_id'] ?? '').toString();
+        _fifoDispatchDelayTimer?.cancel();
+        StreamSubscription<Map<String, dynamic>>? acceptedSub;
+        StreamSubscription<Map<String, dynamic>>? canceledSub;
+        void cancelWait() {
+          _fifoDispatchDelayTimer?.cancel();
+          acceptedSub?.cancel();
+          canceledSub?.cancel();
+        }
+        acceptedSub = SupabaseService.onRideAccepted.listen((acc) {
+          final accId = (acc['ride_id'] ?? '').toString();
+          if (rideId.isEmpty || accId == rideId) cancelWait();
+        });
+        canceledSub = SupabaseService.onTripStageUpdate.listen((ev) {
+          final evId = (ev['ride_id'] ?? '').toString();
+          if ((rideId.isEmpty || evId == rideId) &&
+              ev['stage'] == 'canceled_by_passenger') {
+            cancelWait();
+          }
+        });
+        _fifoDispatchDelayTimer = Timer(Duration(seconds: delaySeconds), () {
+          acceptedSub?.cancel();
+          canceledSub?.cancel();
+          if (_isOnline && mounted && !_isDispatchDialogOpen && !_isOnActiveTrip) {
+            _handleIncomingRealRideRequest(payload);
+          }
+        });
       });
     } catch (_) {}
   }
@@ -526,6 +562,7 @@ class _DriverMapDutyScreenState extends State<DriverMapDutyScreen>
     WidgetsBinding.instance.removeObserver(this);
     _presenceHeartbeatTimer?.cancel();
     _pilaDwellTimer?.cancel();
+    _fifoDispatchDelayTimer?.cancel();
     _driverGpsSub?.cancel();
     if (_driverPhone.isNotEmpty && _isOnline) {
       unawaited(

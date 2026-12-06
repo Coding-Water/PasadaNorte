@@ -142,12 +142,14 @@ class _DriverActiveTripScreenState extends State<DriverActiveTripScreen>
 
   String get _resolvedPassengerPhone {
     final p = (widget.passengerPhone ?? '').trim();
-    return p.isNotEmpty ? p : '+639178492038';
+    if (p.isNotEmpty) return p;
+    return SupabaseService.debugForceOnlineForCall != null ? '+639178492038' : '';
   }
 
   String get _resolvedDriverPhone {
     final p = (widget.driverPhone ?? '').trim();
-    return p.isNotEmpty ? p : '+63 917 840 2291';
+    if (p.isNotEmpty) return p;
+    return SupabaseService.debugForceOnlineForCall != null ? '+63 917 840 2291' : '';
   }
 
   @override
@@ -563,6 +565,17 @@ class _DriverActiveTripScreenState extends State<DriverActiveTripScreen>
     // On live devices (outside test overrides), place a real phone call via the
     // native dialer because the app does not bundle a WebRTC audio engine.
     if (SupabaseService.debugForceOnlineForCall == null) {
+      if (passengerPhone.isEmpty) {
+        ScaffoldMessenger.of(context)
+          ..hideCurrentSnackBar()
+          ..showSnackBar(
+            const SnackBar(
+              content: Text('Passenger phone number is unavailable for this ride.'),
+              backgroundColor: AppTheme.cancelRed,
+            ),
+          );
+        return;
+      }
       final launched = await SupabaseService.launchCellularPhoneCall(passengerPhone);
       if (!mounted) return;
       if (!launched) {
@@ -866,7 +879,9 @@ class _DriverActiveTripScreenState extends State<DriverActiveTripScreen>
               ),
               const SizedBox(height: 4),
               Text(
-                '$_resolvedPassengerPhone • Direct Phone Call',
+                _resolvedPassengerPhone.isNotEmpty
+                    ? '$_resolvedPassengerPhone • Direct Phone Call'
+                    : 'Phone number unavailable',
                 style: TextStyle(color: Colors.grey.shade600, fontSize: 13),
               ),
               const SizedBox(height: 24),
@@ -1488,14 +1503,24 @@ class _DriverActiveTripScreenState extends State<DriverActiveTripScreen>
     } catch (_) {}
 
     try {
-      await SupabaseService.recordCompletedTrip(
+      final saved = await SupabaseService.recordCompletedTrip(
         driverName: widget.driverName,
         fare: widget.discountedFare,
         distanceKm: widget.distanceKm,
         passengerName: widget.passengerName,
         paymentMethod: widget.paymentMethod,
         destination: widget.dropoffPoint.name,
+        dropoffLat: widget.dropoffPoint.latitude,
+        dropoffLng: widget.dropoffPoint.longitude,
       );
+      if (!saved && mounted && SupabaseService.lastWriteError != null) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text('Trip saved locally; cloud sync will retry when online.'),
+            backgroundColor: Colors.orange,
+          ),
+        );
+      }
     } catch (_) {}
 
     try {

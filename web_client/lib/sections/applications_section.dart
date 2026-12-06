@@ -1049,7 +1049,7 @@ extension _ApplicationsSection on _WebAdminDashboardState {
       _docReviewReasons.remove(appKey);
       _systemAuditLogs.insert(0, {
         'time': 'Just now',
-        'actor': 'MINC Officer Santos',
+        'actor': _currentAdminActor,
         'action': 'Permanently deleted rejected application for ${app['full_name']}',
       });
     });
@@ -2796,7 +2796,7 @@ extension _ApplicationsSection on _WebAdminDashboardState {
 
       _systemAuditLogs.insert(0, {
         'time': 'Just now',
-        'actor': 'MINC Officer Santos',
+        'actor': _currentAdminActor,
         'action':
             '${isReassign ? 'Updated' : 'Approved'} Driver ${app['full_name']} (Assigned $selectedToda - $terminalName)',
       });
@@ -2955,7 +2955,7 @@ extension _ApplicationsSection on _WebAdminDashboardState {
                     app['admin_notes'] = finalNote;
                     _systemAuditLogs.insert(0, {
                       'time': 'Just now',
-                      'actor': 'MINC Officer Santos',
+                      'actor': _currentAdminActor,
                       'action':
                           'Requested Resubmission for ${app['full_name']}: $finalNote',
                     });
@@ -3115,7 +3115,7 @@ extension _ApplicationsSection on _WebAdminDashboardState {
                     }
                     _systemAuditLogs.insert(0, {
                       'time': 'Just now',
-                      'actor': 'MINC Officer Santos',
+                      'actor': _currentAdminActor,
                       'action':
                           'Rejected Driver Application for ${app['full_name']}: $finalReason',
                     });

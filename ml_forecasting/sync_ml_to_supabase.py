@@ -58,9 +58,27 @@ def fetch_laoag_weather() -> tuple[float, float]:
         return 29.0, 0.0
 
 
-def fetch_active_zones(supabase_url: str, service_key: str) -> list[tuple[str, str, list[str]]]:
-    """Load admin-configured 10 zones from Supabase laoag_zones, falling back to ZONES."""
-    endpoint = f"{supabase_url.rstrip('/')}/rest/v1/laoag_zones?select=zone_code,zone_name,keywords&order=zone_code.asc"
+def _haversine_meters(lat1: float, lng1: float, lat2: float, lng2: float) -> float:
+    r = 6371000.0
+    d_lat = math.radians(lat2 - lat1)
+    d_lng = math.radians(lng2 - lng1)
+    a = (
+        math.sin(d_lat / 2) ** 2
+        + math.cos(math.radians(lat1))
+        * math.cos(math.radians(lat2))
+        * math.sin(d_lng / 2) ** 2
+    )
+    return r * 2 * math.atan2(math.sqrt(a), math.sqrt(1 - a))
+
+
+def fetch_active_zones(
+    supabase_url: str, service_key: str
+) -> list[tuple[str, str, list[str], float | None, float | None, float]]:
+    """Load admin-configured zones (with GPS center & radius) from Supabase laoag_zones."""
+    endpoint = (
+        f"{supabase_url.rstrip('/')}/rest/v1/laoag_zones"
+        "?select=zone_code,zone_name,keywords,lat,lng,radius_meters&order=zone_code.asc"
+    )
     headers = {
         "apikey": service_key,
         "Authorization": f"Bearer {service_key}",
@@ -71,22 +89,46 @@ def fetch_active_zones(supabase_url: str, service_key: str) -> list[tuple[str, s
             parsed = []
             for r in rows:
                 kws = [k.strip().lower() for k in str(r.get("keywords", "")).split(",") if k.strip()]
-                parsed.append((str(r["zone_code"]), str(r["zone_name"]), kws))
+                lat = float(r["lat"]) if r.get("lat") is not None else None
+                lng = float(r["lng"]) if r.get("lng") is not None else None
+                radius = float(r["radius_meters"]) if r.get("radius_meters") is not None else 350.0
+                parsed.append((str(r["zone_code"]), str(r["zone_name"]), kws, lat, lng, radius))
             return parsed
     except Exception as exc:
         print(f"[zones] Using default 10 zones ({exc})")
-    return ZONES
+    return [(code, name, kws, None, None, 350.0) for code, name, kws in ZONES]
 
 
 def _matches_whole_word(text: str, needle: str) -> bool:
     return re.search(rf"(?<![a-z0-9]){re.escape(needle)}(?![a-z0-9])", text) is not None
 
 
-def map_destination_to_zone(dropoff_text: str, zones: list[tuple[str, str, list[str]]]) -> str | None:
+def map_destination_to_zone(
+    dropoff_text: str,
+    zones: list[tuple],
+    dropoff_lat: float | None = None,
+    dropoff_lng: float | None = None,
+) -> str | None:
+    if dropoff_lat is not None and dropoff_lng is not None:
+        best_code = None
+        best_dist = float("inf")
+        for z in zones:
+            code, _, _, z_lat, z_lng, z_radius = (
+                z if len(z) == 6 else (z[0], z[1], z[2], None, None, 350.0)
+            )
+            if z_lat is None or z_lng is None:
+                continue
+            dist = _haversine_meters(dropoff_lat, dropoff_lng, z_lat, z_lng)
+            if dist <= z_radius and dist < best_dist:
+                best_dist = dist
+                best_code = code
+        return best_code
+
     text = (dropoff_text or "").lower().strip()
     if not text:
         return None
-    for code, _, keywords in zones:
+    for z in zones:
+        code, _, keywords = z[0], z[1], z[2]
         if _matches_whole_word(text, code.lower()) or any(
             _matches_whole_word(text, k) for k in keywords if k
         ):
@@ -97,12 +139,12 @@ def map_destination_to_zone(dropoff_text: str, zones: list[tuple[str, str, list[
 def fetch_live_trips(
     supabase_url: str,
     service_key: str,
-    zones: list[tuple[str, str, list[str]]],
+    zones: list[tuple],
 ) -> tuple[dict[str, int], list[tuple[str, datetime]], int]:
     """Fetch completed_trips from Supabase and return last-1h counts, parsed trips, and total count."""
     endpoint = (
         f"{supabase_url.rstrip('/')}/rest/v1/completed_trips"
-        "?select=dropoff_location,completed_at&order=completed_at.desc&limit=5000"
+        "?select=dropoff_location,dropoff_lat,dropoff_lng,completed_at&order=completed_at.desc&limit=5000"
     )
     headers = {
         "apikey": service_key,
@@ -112,11 +154,11 @@ def fetch_live_trips(
         rows = http_json(endpoint, headers=headers) or []
     except Exception as exc:
         print(f"[supabase] Could not read completed_trips ({exc}); assuming 0 live trips.")
-        return {code: 0 for code, _, _ in zones}, [], 0
+        return {z[0]: 0 for z in zones}, [], 0
 
     now_utc = datetime.now(timezone.utc)
     cutoff = now_utc - timedelta(hours=1)
-    live_1h = {code: 0 for code, _, _ in zones}
+    live_1h = {z[0]: 0 for z in zones}
     parsed_trips: list[tuple[str, datetime]] = []
 
     for row in rows:
@@ -129,7 +171,14 @@ def fetch_live_trips(
                 ts = ts.replace(tzinfo=timezone.utc)
         except ValueError:
             continue
-        zone_code = map_destination_to_zone(str(row.get("dropoff_location", "")), zones)
+        d_lat = float(row["dropoff_lat"]) if row.get("dropoff_lat") is not None else None
+        d_lng = float(row["dropoff_lng"]) if row.get("dropoff_lng") is not None else None
+        zone_code = map_destination_to_zone(
+            str(row.get("dropoff_location", "")),
+            zones,
+            dropoff_lat=d_lat,
+            dropoff_lng=d_lng,
+        )
         if zone_code is None:
             continue
         parsed_trips.append((zone_code, ts.astimezone(PH_TZ)))
@@ -141,14 +190,14 @@ def fetch_live_trips(
 
 def train_evaluate_and_predict_live(
     parsed_trips: list[tuple[str, datetime]],
-    zones: list[tuple[str, str, list[str]]],
+    zones: list[tuple],
     hour_ph: int,
     is_weekday: int,
     rain_mm: float,
 ):
     """Aggregate real completed_trips into zone-hour counts; returns 0s until real trips accumulate."""
     if not parsed_trips:
-        zero_preds = {code: 0.0 for code, _, _ in zones}
+        zero_preds = {z[0]: 0.0 for z in zones}
         zero_metrics = {
             "mase": 0.0,
             "rmse": 0.0,
@@ -182,7 +231,8 @@ def train_evaluate_and_predict_live(
 
     is_rainy_now = 1 if rain_mm > 2.0 else 0
     predictions = {}
-    for code, _, _ in zones:
+    for z in zones:
+        code = z[0]
         key = (code, is_weekday, hour_ph)
         if past_counts[key] > 0:
             val = past_sums[key] / past_counts[key]
@@ -245,7 +295,8 @@ def main():
 
     now_iso = datetime.now(timezone.utc).isoformat()
     forecast_rows = []
-    for code, name, _ in active_zones:
+    for z in active_zones:
+        code, name = z[0], z[1]
         base_pred = predictions.get(code, 0.0)
         blended = 0.0 if total_live_trips == 0 else round(
             0.70 * base_pred + 0.30 * live_1h[code], 1

@@ -2538,35 +2538,6 @@ extension _OperationsSection on _WebAdminDashboardState {
           };
 
     final double activeRadius = (activeTerminal['radius'] as num).toDouble();
-    final double activeSpeedLimit = (activeTerminal['joinSpeed'] as num?)?.toDouble() ?? 5.0;
-    final int activeDwell = (activeTerminal['dwell'] as num?)?.toInt() ?? 30;
-
-    // Evaluate live status based on sliders
-    final String evaluatedStatus;
-    final Color evaluatedColor;
-    final Color evaluatedBgColor;
-
-    if (_simulatedDistanceMeters > activeRadius) {
-      if (_simulatedSpeedKmh > 10.0) {
-        evaluatedStatus = 'AUTO-CHECKOUT: Departed (> 10.0 km/h)';
-      } else {
-        evaluatedStatus = 'OUTSIDE TERMINAL GEOFENCE (> ${activeRadius.toStringAsFixed(0)}m)';
-      }
-      evaluatedColor = const Color(0xFFDC2626);
-      evaluatedBgColor = const Color(0xFFFEE2E2);
-    } else if (_simulatedSpeedKmh > activeSpeedLimit) {
-      evaluatedStatus = 'EXCLUDED: Passing Through (> ${activeSpeedLimit.toStringAsFixed(1)} km/h)';
-      evaluatedColor = const Color(0xFFD97706);
-      evaluatedBgColor = const Color(0xFFFEF3C7);
-    } else if (_simulatedDwellSeconds < activeDwell) {
-      evaluatedStatus = 'EXCLUDED: Brief Traffic Stop (< ${activeDwell}s dwell)';
-      evaluatedColor = const Color(0xFFD97706);
-      evaluatedBgColor = const Color(0xFFFEF3C7);
-    } else {
-      evaluatedStatus = 'QUEUED IN DIGITAL PILA (Position #1)';
-      evaluatedColor = WebTheme.brandEmerald;
-      evaluatedBgColor = const Color(0xFFDCFCE7);
-    }
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -2965,7 +2936,7 @@ extension _OperationsSection on _WebAdminDashboardState {
                   ),
                   const Spacer(),
                   OutlinedButton.icon(
-                    onPressed: () => _exportDigitalPilaValidationCsv(activeTerminal, evaluatedStatus),
+                    onPressed: () => _exportDigitalPilaValidationCsv(activeTerminal),
                     icon: const Icon(Icons.download_rounded, size: 14, color: WebTheme.brandEmerald),
                     label: const Text('Export Validation CSV', style: TextStyle(color: WebTheme.brandEmerald, fontWeight: FontWeight.w700, fontSize: 12)),
                     style: OutlinedButton.styleFrom(
@@ -3054,40 +3025,6 @@ extension _OperationsSection on _WebAdminDashboardState {
           ),
         ),
         const SizedBox(height: 18),
-
-        // 3. Dynamic Evaluated Queue Status Box
-        Container(
-          width: double.infinity,
-          padding: const EdgeInsets.all(16),
-          decoration: BoxDecoration(
-            color: evaluatedBgColor,
-            borderRadius: BorderRadius.circular(18),
-            border: Border.all(color: evaluatedColor.withValues(alpha: 0.4), width: 1.5),
-          ),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(
-                evaluatedStatus,
-                style: TextStyle(
-                  color: evaluatedColor,
-                  fontWeight: FontWeight.w900,
-                  fontSize: 15.5,
-                ),
-              ),
-              const SizedBox(height: 4),
-              Text(
-                'Evaluated by TodaQueueService: Distance = ${_simulatedDistanceMeters.toStringAsFixed(0)}m (Radius <= ${activeRadius.toStringAsFixed(0)}m), Speed = ${_simulatedSpeedKmh.toStringAsFixed(1)} km/h, Stopped Dwell = ${_simulatedDwellSeconds}s.',
-                style: TextStyle(
-                  color: evaluatedColor.withValues(alpha: 0.85),
-                  fontSize: 12.5,
-                  fontWeight: FontWeight.w600,
-                ),
-              ),
-            ],
-          ),
-        ),
-        const SizedBox(height: 20),
 
         // 5. Terminal Geofence Configuration List
         const Text(

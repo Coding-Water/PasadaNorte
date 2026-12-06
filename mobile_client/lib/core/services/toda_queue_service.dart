@@ -241,6 +241,25 @@ class TodaQueueService {
     return getCurrentDriverRank(terminalId, driverName: driverName) > 0;
   }
 
+  /// Returns how many seconds this driver should wait before receiving a ride
+  /// offer so that FIFO #1 drivers in TODA Pila get first priority.
+  /// - Rank #1 in Pila: 0s (immediate)
+  /// - Rank #N in Pila: (N - 1) * autoPassSeconds
+  /// - Roaming outside Pila while another driver is queued: autoPassSeconds
+  /// - Roaming when no Pila has queued drivers: 0s (immediate)
+  static int computeDispatchDelaySeconds({
+    required String? queuedTerminalId,
+    required String driverName,
+  }) {
+    if (queuedTerminalId != null && queuedTerminalId.isNotEmpty) {
+      final rank = getCurrentDriverRank(queuedTerminalId, driverName: driverName);
+      if (rank <= 1) return 0;
+      return (rank - 1) * autoPassSeconds;
+    }
+    final hasAnyQueuedDriver = _queues.values.any((q) => q.isNotEmpty);
+    return hasAnyQueuedDriver ? autoPassSeconds : 0;
+  }
+
   // Dequeues driver when taking a passenger: subsequent drivers move up in line
   static void dequeueDriverForTrip(String terminalId, String driverName) {
     final list = _queues[terminalId];

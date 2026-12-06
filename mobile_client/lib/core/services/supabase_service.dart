@@ -814,16 +814,20 @@ class SupabaseService {
     }
   }
 
+  static String? lastWriteError;
+
   // 3. Records completed trip to Supabase paratransit analytics
-  static Future<void> recordCompletedTrip({
+  static Future<bool> recordCompletedTrip({
     required String driverName,
     required double fare,
     required double distanceKm,
     required String passengerName,
     required String paymentMethod,
     required String destination,
+    double? dropoffLat,
+    double? dropoffLng,
   }) async {
-    if (!_isConnected) return;
+    if (!_isConnected) return false;
     try {
       await Supabase.instance.client.from('completed_trips').insert({
         'driver_name': driverName,
@@ -832,10 +836,16 @@ class SupabaseService {
         'passenger_name': passengerName,
         'payment_method': paymentMethod,
         'dropoff_location': destination,
+        if (dropoffLat != null) 'dropoff_lat': dropoffLat,
+        if (dropoffLng != null) 'dropoff_lng': dropoffLng,
         'completed_at': DateTime.now().toIso8601String(),
       });
+      lastWriteError = null;
+      return true;
     } catch (e) {
+      lastWriteError = e.toString();
       debugPrint('Supabase recordCompletedTrip error: $e');
+      return false;
     }
   }
 
@@ -1327,9 +1337,11 @@ class SupabaseService {
   }
 
   /// Launches the native mobile phone dialer (`tel:<phone>`).
+  /// Returns `false` without dialing if [rawPhone] has no digits.
   static Future<bool> launchCellularPhoneCall(String rawPhone) async {
     final clean = rawPhone.replaceAll(RegExp(r'[^0-9+]'), '');
-    final uri = Uri(scheme: 'tel', path: clean.isEmpty ? '+639178402291' : clean);
+    if (clean.isEmpty) return false;
+    final uri = Uri(scheme: 'tel', path: clean);
     lastLaunchedTelUri = uri.toString();
     if (debugForceOnlineForCall != null) {
       unawaited(
@@ -1430,6 +1442,7 @@ class SupabaseService {
           'delivery_notes': deliveryNotes,
         });
       } catch (e) {
+        lastWriteError = e.toString();
         debugPrint('Supabase ride_requests insert error: $e');
       }
     }

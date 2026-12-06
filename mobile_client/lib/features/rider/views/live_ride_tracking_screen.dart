@@ -156,12 +156,6 @@ class _LiveRideTrackingScreenState extends State<LiveRideTrackingScreen>
     ).latLng;
 
     _prepareRoutesAndStartDispatch();
-    unawaited(
-      SessionCacheService.getSavedSession().then((s) {
-        final phone = s?.phoneNumber.trim() ?? '';
-        if (phone.isNotEmpty) _passengerPhone = phone;
-      }).catchError((_) {}),
-    );
 
     try {
       SupabaseService.getDispatchChannel();
@@ -449,6 +443,15 @@ class _LiveRideTrackingScreenState extends State<LiveRideTrackingScreen>
           (approachRoute.distanceKm * 1000).clamp(120, 1200);
       _etaToPassengerMinutes = approachRoute.durationMinutes.clamp(1, 4);
     });
+
+    // Load passenger phone safely before broadcasting (bounded timeout + try/catch
+    // so tests without SharedPreferences mock never block or throw).
+    try {
+      final savedSession = await SessionCacheService.getSavedSession()
+          .timeout(const Duration(milliseconds: 200));
+      final phone = savedSession?.phoneNumber.trim() ?? '';
+      if (phone.isNotEmpty) _passengerPhone = phone;
+    } catch (_) {}
 
     // Broadcast ride request to all online drivers via Supabase Realtime WebSocket
     unawaited(
@@ -929,10 +932,22 @@ class _LiveRideTrackingScreenState extends State<LiveRideTrackingScreen>
   // preserves Wi-Fi/Data signaling flow when debugForceOnlineForCall is set in tests)
   Future<void> _openDriverVoiceCallScreen() async {
     if (_isCallScreenOpen) return;
-    final driverPhone = (_matchedDriver['phone'] ?? '').trim().isNotEmpty
-        ? _matchedDriver['phone']!.trim()
-        : '+639178402291';
+    final rawDriverPhone = (_matchedDriver['phone'] ?? '').trim();
+    final driverPhone = rawDriverPhone.isNotEmpty
+        ? rawDriverPhone
+        : (SupabaseService.debugForceOnlineForCall != null ? '+639178402291' : '');
     if (SupabaseService.debugForceOnlineForCall == null) {
+      if (driverPhone.isEmpty) {
+        ScaffoldMessenger.of(context)
+          ..hideCurrentSnackBar()
+          ..showSnackBar(
+            const SnackBar(
+              content: Text('Driver phone number is unavailable for this ride.'),
+              backgroundColor: AppTheme.cancelRed,
+            ),
+          );
+        return;
+      }
       final launched = await SupabaseService.launchCellularPhoneCall(driverPhone);
       if (!mounted) return;
       if (!launched) {

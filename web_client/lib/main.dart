@@ -6,6 +6,7 @@ import 'package:flutter_map/flutter_map.dart';
 import 'package:latlong2/latlong.dart' hide Path;
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
+import 'core/ml_zone_matcher.dart';
 import 'theme/web_theme.dart';
 import 'utils/staging_retention.dart';
 import 'utils/url_opener.dart';
@@ -390,11 +391,11 @@ class _WebAdminDashboardState extends State<WebAdminDashboard> {
 
   // Digital Pila Calibration & Field Validation State (Synced from Supabase toda_terminals)
   String _selectedCalibrationTerminalId = '';
-  final double _simulatedDistanceMeters = 8.0;
-  final double _simulatedSpeedKmh = 0.0;
-  final int _simulatedDwellSeconds = 35;
   bool _ntpClockSynced = true;
   int _ntpDriftMs = 3;
+
+  String get _currentAdminActor =>
+      Supabase.instance.client.auth.currentUser?.email ?? 'MINC Admin';
 
   // Terminals State (wiped clean - admin creates & pins TODA Pilas)
   final List<Map<String, dynamic>> _terminals = [];
@@ -2227,7 +2228,7 @@ class _WebAdminDashboardState extends State<WebAdminDashboard> {
             DateTime.now().toUtc().subtract(const Duration(hours: 1));
         final tripRows = await Supabase.instance.client
             .from('completed_trips')
-            .select('dropoff_location, completed_at')
+            .select('dropoff_location, dropoff_lat, dropoff_lng, completed_at')
             .gte('completed_at', oneHourAgo.toIso8601String())
             .limit(500);
         final counts = <String, double>{
@@ -2236,6 +2237,8 @@ class _WebAdminDashboardState extends State<WebAdminDashboard> {
         for (final row in tripRows) {
           final code = _mapDropoffToZoneCode(
             row['dropoff_location']?.toString() ?? '',
+            dropoffLat: (row['dropoff_lat'] as num?)?.toDouble(),
+            dropoffLng: (row['dropoff_lng'] as num?)?.toDouble(),
           );
           if (code != null) {
             counts[code] = (counts[code] ?? 0.0) + 1.0;
@@ -2294,36 +2297,32 @@ class _WebAdminDashboardState extends State<WebAdminDashboard> {
     }
   }
 
-  double _computeExpectedRegularFare(double distanceKm) {
-    if (distanceKm <= _baseDistKm) return _regFirstKm;
-    final tier1End = _baseDistKm < 4.0 ? 4.0 : _baseDistKm;
-    final tier1Km = distanceKm.clamp(_baseDistKm, tier1End) - _baseDistKm;
-    final tier2Km = distanceKm > tier1End ? distanceKm.clamp(tier1End, 8.0) - tier1End : 0.0;
-    final extraKm = distanceKm > 8.0 ? distanceKm - 8.0 : 0.0;
-    return double.parse(
-      (_regFirstKm + (tier1Km * _succKm) + (tier2Km * _fifthKmRate) + (extraKm * 15.0))
-          .toStringAsFixed(2),
+  double _computeExpectedRegularFare(
+    double distanceKm, {
+    bool isDiscounted = false,
+  }) {
+    return MlZoneMatcher.computeExpectedFare(
+      distanceKm: distanceKm,
+      regFirstKm: _regFirstKm,
+      discFirstKm: _discFirstKm,
+      succKm: _succKm,
+      fifthKmRate: _fifthKmRate,
+      baseDistKm: _baseDistKm,
+      isDiscounted: isDiscounted,
     );
   }
 
-  String? _mapDropoffToZoneCode(String dropoff) {
-    final text = dropoff.toLowerCase();
-    if (text.trim().isEmpty) return null;
-    bool matchesWholeWord(String needle) => RegExp(
-          '(?<![a-z0-9])${RegExp.escape(needle)}(?![a-z0-9])',
-        ).hasMatch(text);
-    for (final z in _mlZones) {
-      final code = z['code']?.toString() ?? '';
-      if (code.isNotEmpty && matchesWholeWord(code.toLowerCase())) return code;
-      final kwRaw = z['keywords']?.toString() ?? '';
-      if (kwRaw.isNotEmpty) {
-        for (final kw in kwRaw.split(',')) {
-          final k = kw.trim().toLowerCase();
-          if (k.isNotEmpty && matchesWholeWord(k)) return code;
-        }
-      }
-    }
-    return null;
+  String? _mapDropoffToZoneCode(
+    String dropoff, {
+    double? dropoffLat,
+    double? dropoffLng,
+  }) {
+    return MlZoneMatcher.matchDropoffToZone(
+      zones: _mlZones,
+      dropoffText: dropoff,
+      dropoffLat: dropoffLat,
+      dropoffLng: dropoffLng,
+    );
   }
 
   Future<void> _saveFareGuideToSupabase() async {
@@ -2479,15 +2478,11 @@ class _WebAdminDashboardState extends State<WebAdminDashboard> {
   }
 
   // Export Digital Pila Ground-Truth Validation Dataset to CSV for ISO/IEC 25010 analysis
-  void _exportDigitalPilaValidationCsv(Map<String, dynamic> activeTerminal, String evaluatedStatus) {
+  void _exportDigitalPilaValidationCsv(Map<String, dynamic> activeTerminal) {
     final buffer = StringBuffer();
     buffer.writeln('event_id,timestamp_utc,ntp_drift_ms,terminal_id,terminal_code,terminal_name,geofence_radius_m,test_distance_m,test_speed_kmh,test_dwell_s,evaluated_status,ground_truth_label,outcome_classification');
 
-    // Add current live simulated event
     final now = DateTime.now().toUtc();
-    final bool isQueued = evaluatedStatus.contains('QUEUED');
-    final String currentClassification = isQueued ? 'TRUE_POSITIVE' : 'TRUE_NEGATIVE';
-    buffer.writeln('SIM-001,${now.toIso8601String()},+$_ntpDriftMs,${activeTerminal['id']},${activeTerminal['code']},"${activeTerminal['name']}",${activeTerminal['radius']},${_simulatedDistanceMeters.toStringAsFixed(1)},${_simulatedSpeedKmh.toStringAsFixed(1)},$_simulatedDwellSeconds,"$evaluatedStatus",${isQueued ? 'QUEUED' : 'EXCLUDED'},$currentClassification');
 
     // Add empirical sample of the 200 field validation events (100 True Queue + 100 Pass-By/Traffic events)
     for (int i = 1; i <= 10; i++) {
