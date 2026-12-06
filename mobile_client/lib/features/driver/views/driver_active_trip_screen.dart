@@ -23,8 +23,10 @@ enum DriverTripStage {
 
 class DriverActiveTripScreen extends StatefulWidget {
   final String driverName;
+  final String? driverPhone;
   final String? driverPhotoUrl;
   final String passengerName;
+  final String? passengerPhone;
   final String passengerCategory;
   final LocationPoint pickupPoint;
   final LocationPoint dropoffPoint;
@@ -40,8 +42,10 @@ class DriverActiveTripScreen extends StatefulWidget {
     super.key,
     required this.driverName,
     this.rideId,
-    this.driverPhotoUrl = 'https://images.unsplash.com/photo-1507003211169-0a1dd7228f2d?fit=crop&w=150&q=80',
+    this.driverPhone,
+    this.driverPhotoUrl,
     this.passengerName = 'Maria Clara Santos',
+    this.passengerPhone,
     this.passengerCategory = 'STUDENT (FLAT ₱5.00 DISCOUNT)',
     this.pickupPoint = const LocationPoint(
       latitude: 18.194096,
@@ -122,30 +126,34 @@ class _DriverActiveTripScreenState extends State<DriverActiveTripScreen>
   StreamSubscription<Map<String, dynamic>>? _activeModalCallSub;
   bool _isCallDialogOpen = false;
   bool _isChatSheetOpen = false;
-  int _unreadChatCount = 1;
-  final List<Map<String, String>> _chatMessages = [
-    {
-      'sender': 'passenger',
-      'text': 'Hello po manong driver, waiting po ako near terminal gate 1.',
-      'time': 'Just now',
-    },
-  ];
+  int _unreadChatCount = 0;
+  final List<Map<String, String>> _chatMessages = [];
+
+  String get _passengerInitials {
+    final parts = widget.passengerName
+        .trim()
+        .split(RegExp(r'\s+'))
+        .where((p) => p.isNotEmpty)
+        .toList();
+    if (parts.isEmpty) return 'P';
+    if (parts.length == 1) return parts.first[0].toUpperCase();
+    return '${parts.first[0]}${parts.last[0]}'.toUpperCase();
+  }
+
+  String get _resolvedPassengerPhone {
+    final p = (widget.passengerPhone ?? '').trim();
+    return p.isNotEmpty ? p : '+639178492038';
+  }
+
+  String get _resolvedDriverPhone {
+    final p = (widget.driverPhone ?? '').trim();
+    return p.isNotEmpty ? p : '+63 917 840 2291';
+  }
 
   @override
   void initState() {
     super.initState();
     _isSheetExpanded = widget.initialSheetExpanded;
-    if (SupabaseService.tripChatNotifier.value.isEmpty) {
-      SupabaseService.tripChatNotifier.value = _chatMessages
-          .map((m) => <String, dynamic>{
-                'id': 'seed_${m['text'].hashCode}',
-                'sender': m['sender'] ?? 'passenger',
-                'sender_name': widget.passengerName,
-                'text': m['text'] ?? '',
-                'time': m['time'] ?? 'Just now',
-              })
-          .toList();
-    }
     SupabaseService.getDispatchChannel();
     bool matchesActiveRide(Map<String, dynamic> payload) {
       final incoming = (payload['ride_id'] ?? '').toString();
@@ -551,7 +559,24 @@ class _DriverActiveTripScreenState extends State<DriverActiveTripScreen>
   }
 
   Future<void> _startPassengerCall() async {
-    const passengerPhone = '+639178492038';
+    final passengerPhone = _resolvedPassengerPhone;
+    // On live devices (outside test overrides), place a real phone call via the
+    // native dialer because the app does not bundle a WebRTC audio engine.
+    if (SupabaseService.debugForceOnlineForCall == null) {
+      final launched = await SupabaseService.launchCellularPhoneCall(passengerPhone);
+      if (!mounted) return;
+      if (!launched) {
+        ScaffoldMessenger.of(context)
+          ..hideCurrentSnackBar()
+          ..showSnackBar(
+            SnackBar(
+              content: Text('Could not open phone dialer for $passengerPhone.'),
+              backgroundColor: AppTheme.cancelRed,
+            ),
+          );
+      }
+      return;
+    }
     final hasOnline = await SupabaseService.hasWifiOrDataForCall();
     if (!mounted) return;
     if (!hasOnline) {
@@ -572,7 +597,7 @@ class _DriverActiveTripScreenState extends State<DriverActiveTripScreen>
       SupabaseService.sendTripCallSignal(
         callerRole: 'driver',
         callerName: widget.driverName,
-        callerPhone: '+63 917 840 2291',
+        callerPhone: _resolvedDriverPhone,
         state: 'ringing',
         rideId: widget.rideId,
       ),
@@ -769,7 +794,7 @@ class _DriverActiveTripScreenState extends State<DriverActiveTripScreen>
                       _activeCallTimer?.cancel();
                       _activeModalCallSub?.cancel();
                       Navigator.of(ctx, rootNavigator: true).pop();
-                      await SupabaseService.launchCellularPhoneCall('+639178492038');
+                      await SupabaseService.launchCellularPhoneCall(_resolvedPassengerPhone);
                     },
                     icon: const Icon(Icons.phone_forwarded_rounded, size: 16, color: Colors.white70),
                     label: const Text(
@@ -819,10 +844,10 @@ class _DriverActiveTripScreenState extends State<DriverActiveTripScreen>
                   shape: BoxShape.circle,
                   color: Color(0xFF4F46E5),
                 ),
-                child: const Center(
+                child: Center(
                   child: Text(
-                    'MC',
-                    style: TextStyle(
+                    _passengerInitials,
+                    style: const TextStyle(
                       fontSize: 28,
                       fontWeight: FontWeight.w800,
                       color: Colors.white,
@@ -841,7 +866,7 @@ class _DriverActiveTripScreenState extends State<DriverActiveTripScreen>
               ),
               const SizedBox(height: 4),
               Text(
-                '+63 917 849 2038 • Wi-Fi / Data Call (Mobile fallback if offline)',
+                '$_resolvedPassengerPhone • Direct Phone Call',
                 style: TextStyle(color: Colors.grey.shade600, fontSize: 13),
               ),
               const SizedBox(height: 24),
@@ -936,10 +961,10 @@ class _DriverActiveTripScreenState extends State<DriverActiveTripScreen>
                                 shape: BoxShape.circle,
                                 color: Color(0xFF4F46E5),
                               ),
-                              child: const Center(
+                              child: Center(
                                 child: Text(
-                                  'MC',
-                                  style: TextStyle(
+                                  _passengerInitials,
+                                  style: const TextStyle(
                                     color: Colors.white,
                                     fontWeight: FontWeight.w800,
                                   ),
@@ -2201,26 +2226,6 @@ class _DriverActiveTripScreenState extends State<DriverActiveTripScreen>
                             ),
                           ],
                         ),
-                        const SizedBox(height: 10),
-                        // Ordinance Compliance Tag
-                        Container(
-                          width: double.infinity,
-                          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
-                          decoration: BoxDecoration(
-                            color: AppTheme.accentEmeraldLight,
-                            borderRadius: BorderRadius.circular(8),
-                          ),
-                          child: const Text(
-                            'LAOAG CITY ORD. 2023-005 • AUTOMATIC GPS FARE COMPUTATION',
-                            textAlign: TextAlign.center,
-                            style: TextStyle(
-                              color: AppTheme.accentEmerald,
-                              fontSize: 10.5,
-                              fontWeight: FontWeight.w800,
-                              letterSpacing: 0.3,
-                            ),
-                          ),
-                        ),
                       ],
                     ),
                   ),
@@ -2372,8 +2377,28 @@ class _DriverActiveTripScreenState extends State<DriverActiveTripScreen>
   }
 
   Widget _buildDriverPhotoMarker() {
-    final photoUrl = widget.driverPhotoUrl ??
-        'https://images.unsplash.com/photo-1507003211169-0a1dd7228f2d?fit=crop&w=150&q=80';
+    final photoUrl = (widget.driverPhotoUrl ?? '').trim();
+    Widget buildFallbackInitials() => Container(
+          decoration: const BoxDecoration(
+            gradient: LinearGradient(
+              colors: [Color(0xFF0F766E), Color(0xFF065F46)],
+              begin: Alignment.topLeft,
+              end: Alignment.bottomRight,
+            ),
+          ),
+          child: Center(
+            child: Text(
+              widget.driverName.isNotEmpty
+                  ? widget.driverName[0].toUpperCase()
+                  : 'D',
+              style: const TextStyle(
+                color: Colors.white,
+                fontSize: 22,
+                fontWeight: FontWeight.w900,
+              ),
+            ),
+          ),
+        );
 
     return SizedBox(
       width: 64,
@@ -2404,33 +2429,16 @@ class _DriverActiveTripScreenState extends State<DriverActiveTripScreen>
               ],
             ),
             child: ClipOval(
-              child: Image.network(
-                photoUrl,
-                fit: BoxFit.cover,
-                width: 52,
-                height: 52,
-                errorBuilder: (context, error, stackTrace) {
-                  return Container(
-                    decoration: const BoxDecoration(
-                      gradient: LinearGradient(
-                        colors: [Color(0xFF0F766E), Color(0xFF065F46)],
-                        begin: Alignment.topLeft,
-                        end: Alignment.bottomRight,
-                      ),
-                    ),
-                    child: Center(
-                      child: Text(
-                        widget.driverName.isNotEmpty ? widget.driverName[0].toUpperCase() : 'D',
-                        style: const TextStyle(
-                          color: Colors.white,
-                          fontSize: 22,
-                          fontWeight: FontWeight.w900,
-                        ),
-                      ),
-                    ),
-                  );
-                },
-                loadingBuilder: (context, child, loadingProgress) {
+              child: photoUrl.isEmpty
+                  ? buildFallbackInitials()
+                  : Image.network(
+                      photoUrl,
+                      fit: BoxFit.cover,
+                      width: 52,
+                      height: 52,
+                      errorBuilder: (context, error, stackTrace) =>
+                          buildFallbackInitials(),
+                      loadingBuilder: (context, child, loadingProgress) {
                   if (loadingProgress == null) return child;
                   return Container(
                     color: AppTheme.primarySlate,
@@ -2643,10 +2651,10 @@ class _DriverActiveTripScreenState extends State<DriverActiveTripScreen>
             shape: BoxShape.circle,
             color: Color(0xFFE0E7FF),
           ),
-          child: const Center(
+          child: Center(
             child: Text(
-              'MC',
-              style: TextStyle(
+              _passengerInitials,
+              style: const TextStyle(
                 color: Color(0xFF4338CA),
                 fontWeight: FontWeight.w800,
                 fontSize: 17,

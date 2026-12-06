@@ -624,16 +624,8 @@ class _WebAdminDashboardState extends State<WebAdminDashboard> {
     _listenToDriverApplications();
     _listenToRealtimeDispatchChannel();
     _driverPresenceRefreshTimer = Timer.periodic(
-      const Duration(seconds: 30),
-      (_) {
-        if (!mounted) return;
-        setState(() {
-          for (final d in _driverDirectory) {
-            d['status'] = _isDriverCurrentlyOnline(d) ? 'Active Duty' : 'Offline';
-          }
-          _rebuildPilaQueuesFromDirectory();
-        });
-      },
+      const Duration(seconds: 25),
+      (_) => unawaited(_refreshDriverPresenceFromSupabase()),
     );
   }
 
@@ -695,6 +687,44 @@ class _WebAdminDashboardState extends State<WebAdminDashboard> {
           _isCheckingSmsGate = false;
         });
       }
+    }
+  }
+
+  Future<void> _refreshDriverPresenceFromSupabase() async {
+    try {
+      final rows = await Supabase.instance.client
+          .from('driver_applications')
+          .select(
+            'id, is_online, last_seen_at, current_lat, current_lng, in_pila_terminal_id, pila_joined_at',
+          )
+          .eq('application_status', 'approved');
+      if (!mounted) return;
+      final byId = <String, Map<String, dynamic>>{
+        for (final r in rows) r['id'].toString(): Map<String, dynamic>.from(r),
+      };
+      setState(() {
+        for (final d in _driverDirectory) {
+          final live = byId[d['id']?.toString()];
+          if (live != null) {
+            d['is_online'] = live['is_online'] == true;
+            d['last_seen_at'] = live['last_seen_at'];
+            d['current_lat'] = live['current_lat'];
+            d['current_lng'] = live['current_lng'];
+            d['in_pila_terminal_id'] = live['in_pila_terminal_id'];
+            d['pila_joined_at'] = live['pila_joined_at'];
+          }
+          d['status'] = _isDriverCurrentlyOnline(d) ? 'Active Duty' : 'Offline';
+        }
+        _rebuildPilaQueuesFromDirectory();
+      });
+    } catch (_) {
+      if (!mounted) return;
+      setState(() {
+        for (final d in _driverDirectory) {
+          d['status'] = _isDriverCurrentlyOnline(d) ? 'Active Duty' : 'Offline';
+        }
+        _rebuildPilaQueuesFromDirectory();
+      });
     }
   }
 
@@ -1016,6 +1046,8 @@ class _WebAdminDashboardState extends State<WebAdminDashboard> {
                         'profile_photo_url': a['profile_photo_url'] ?? '',
                         'is_online': a['is_online'] == true,
                         'last_seen_at': a['last_seen_at'],
+                        'current_lat': a['current_lat'],
+                        'current_lng': a['current_lng'],
                         'in_pila_terminal_id': a['in_pila_terminal_id'],
                         'pila_joined_at': a['pila_joined_at'],
                         'status': _isDriverCurrentlyOnline(a) ? 'Active Duty' : 'Offline',
@@ -2030,6 +2062,8 @@ class _WebAdminDashboardState extends State<WebAdminDashboard> {
                       'profile_photo_url': a['profile_photo_url'] ?? '',
                       'is_online': a['is_online'] == true,
                       'last_seen_at': a['last_seen_at'],
+                      'current_lat': a['current_lat'],
+                      'current_lng': a['current_lng'],
                       'in_pila_terminal_id': a['in_pila_terminal_id'],
                       'pila_joined_at': a['pila_joined_at'],
                       'status': _isDriverCurrentlyOnline(a) ? 'Active Duty' : 'Offline',

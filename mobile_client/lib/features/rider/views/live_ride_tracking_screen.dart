@@ -7,6 +7,7 @@ import 'package:flutter_map/flutter_map.dart';
 import 'package:latlong2/latlong.dart';
 import '../../../core/services/location_service.dart';
 import '../../../core/services/resilient_tile_provider.dart';
+import '../../../core/services/session_cache_service.dart';
 import '../../../core/services/sound_alert_service.dart';
 import '../../../core/services/supabase_service.dart';
 import '../../../core/services/system_notification_service.dart';
@@ -104,6 +105,8 @@ class _LiveRideTrackingScreenState extends State<LiveRideTrackingScreen>
       TextEditingController();
   final Set<String> _selectedLowRatingReasons = <String>{};
   bool _showLowRatingError = false;
+  bool _isCameraAutoFollowEnabled = true;
+  String _passengerPhone = '';
 
   // Verified Driver & Vehicle Documentation Data (populated live from ride_accepted)
   late final Map<String, String> _matchedDriver = {
@@ -153,6 +156,12 @@ class _LiveRideTrackingScreenState extends State<LiveRideTrackingScreen>
     ).latLng;
 
     _prepareRoutesAndStartDispatch();
+    unawaited(
+      SessionCacheService.getSavedSession().then((s) {
+        final phone = s?.phoneNumber.trim() ?? '';
+        if (phone.isNotEmpty) _passengerPhone = phone;
+      }).catchError((_) {}),
+    );
 
     try {
       SupabaseService.getDispatchChannel();
@@ -179,6 +188,11 @@ class _LiveRideTrackingScreenState extends State<LiveRideTrackingScreen>
           }
           if (payload['toda'] != null) {
             _matchedDriver['toda'] = payload['toda'] as String;
+          }
+          if (payload['driver_photo_url'] != null &&
+              payload['driver_photo_url'].toString().trim().isNotEmpty) {
+            _matchedDriver['photoUrl'] =
+                payload['driver_photo_url'].toString().trim();
           }
           if (payload['driver_lat'] != null && payload['driver_lng'] != null) {
             final dLat = (payload['driver_lat'] as num).toDouble();
@@ -441,6 +455,7 @@ class _LiveRideTrackingScreenState extends State<LiveRideTrackingScreen>
       SupabaseService.broadcastRideRequest(
         rideId: _activeRideId,
         passengerName: widget.passengerName,
+        passengerPhone: _passengerPhone,
         pickupName: widget.pickupPoint.name,
         pickupLat: widget.pickupPoint.latitude,
         pickupLng: widget.pickupPoint.longitude,
@@ -740,6 +755,7 @@ class _LiveRideTrackingScreenState extends State<LiveRideTrackingScreen>
   // Smoothly updates the map camera as the vehicle moves from Point A toward Point B
   // so both the moving tricycle and the destination (Point B) remain clearly framed on screen
   void _followActiveDestinationJourney() {
+    if (!_isCameraAutoFollowEnabled) return;
     if (_isReceivingLiveDriverTelemetry) {
       final now = DateTime.now();
       if (_lastCameraFollowAt != null &&
@@ -772,6 +788,7 @@ class _LiveRideTrackingScreenState extends State<LiveRideTrackingScreen>
   // Smoothly updates map camera so passenger watches the approaching tricycle close in
   // without needing to swipe or pan the screen
   void _followDriverApproach() {
+    if (!_isCameraAutoFollowEnabled) return;
     if (_isReceivingLiveDriverTelemetry) {
       final now = DateTime.now();
       if (_lastCameraFollowAt != null &&
@@ -847,6 +864,7 @@ class _LiveRideTrackingScreenState extends State<LiveRideTrackingScreen>
   }
 
   void _recenterMap() {
+    _isCameraAutoFollowEnabled = true;
     if (_ridePhase == _RidePhase.headingToDestination) {
       _fitDestinationRouteBounds();
     } else if (_ridePhase == _RidePhase.arrivedAtDestination) {
@@ -907,10 +925,28 @@ class _LiveRideTrackingScreenState extends State<LiveRideTrackingScreen>
     });
   }
 
-  // Voice Call Screen (Wi-Fi / Data Call first; falls back to mobile phone call only when offline)
+  // Voice Call Screen (launches native phone dialer on live devices for real audio;
+  // preserves Wi-Fi/Data signaling flow when debugForceOnlineForCall is set in tests)
   Future<void> _openDriverVoiceCallScreen() async {
     if (_isCallScreenOpen) return;
-    final driverPhone = _matchedDriver['phone'] ?? '+639178402291';
+    final driverPhone = (_matchedDriver['phone'] ?? '').trim().isNotEmpty
+        ? _matchedDriver['phone']!.trim()
+        : '+639178402291';
+    if (SupabaseService.debugForceOnlineForCall == null) {
+      final launched = await SupabaseService.launchCellularPhoneCall(driverPhone);
+      if (!mounted) return;
+      if (!launched) {
+        ScaffoldMessenger.of(context)
+          ..hideCurrentSnackBar()
+          ..showSnackBar(
+            SnackBar(
+              content: Text('Could not open phone dialer for $driverPhone.'),
+              backgroundColor: AppTheme.cancelRed,
+            ),
+          );
+      }
+      return;
+    }
     final hasOnline = await SupabaseService.hasWifiOrDataForCall();
     if (!mounted) return;
     if (!hasOnline) {
@@ -946,7 +982,7 @@ class _LiveRideTrackingScreenState extends State<LiveRideTrackingScreen>
       SupabaseService.sendTripCallSignal(
         callerRole: 'passenger',
         callerName: widget.passengerName,
-        callerPhone: '+63 917 849 2038',
+        callerPhone: _passengerPhone.isNotEmpty ? _passengerPhone : '+63 917 849 2038',
         state: 'ringing',
         rideId: _activeRideId,
       ),
@@ -1156,6 +1192,13 @@ class _LiveRideTrackingScreenState extends State<LiveRideTrackingScreen>
               options: MapOptions(
                 initialCenter: widget.pickupPoint.latLng,
                 initialZoom: 17.5,
+                onPositionChanged: (camera, hasGesture) {
+                  // Stop auto-fitting camera as soon as passenger manually zooms/pans
+                  // (no timer forces zoom back out; only recenter button re-enables).
+                  if (hasGesture && _isCameraAutoFollowEnabled) {
+                    _isCameraAutoFollowEnabled = false;
+                  }
+                },
               ),
               children: [
                 TileLayer(
@@ -3144,23 +3187,35 @@ class _LiveRideTrackingScreenState extends State<LiveRideTrackingScreen>
   }
 
   Widget _buildDriverAvatar({required double size}) {
-    return Container(
-      width: size,
-      height: size,
-      decoration: const BoxDecoration(
-        shape: BoxShape.circle,
-        gradient: LinearGradient(
-          colors: [Color(0xFF818CF8), Color(0xFF6366F1)],
-          begin: Alignment.topLeft,
-          end: Alignment.bottomRight,
-        ),
-      ),
-      child: Center(
-        child: Icon(
-          Icons.person_rounded,
-          color: Colors.white,
-          size: size * 0.62,
-        ),
+    final photoUrl = (_matchedDriver['photoUrl'] ?? '').trim();
+    Widget fallbackIcon() => Container(
+          width: size,
+          height: size,
+          decoration: const BoxDecoration(
+            shape: BoxShape.circle,
+            gradient: LinearGradient(
+              colors: [Color(0xFF818CF8), Color(0xFF6366F1)],
+              begin: Alignment.topLeft,
+              end: Alignment.bottomRight,
+            ),
+          ),
+          child: Center(
+            child: Icon(
+              Icons.person_rounded,
+              color: Colors.white,
+              size: size * 0.62,
+            ),
+          ),
+        );
+
+    if (photoUrl.isEmpty) return fallbackIcon();
+    return ClipOval(
+      child: Image.network(
+        photoUrl,
+        width: size,
+        height: size,
+        fit: BoxFit.cover,
+        errorBuilder: (context, error, stackTrace) => fallbackIcon(),
       ),
     );
   }

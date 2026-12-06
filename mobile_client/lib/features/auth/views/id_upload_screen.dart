@@ -293,35 +293,66 @@ class _IdUploadScreenState extends State<IdUploadScreen> {
     }
   }
 
+  bool _isSubmittingDriverApp = false;
+
+  void _showValidationError(String message) {
+    if (!mounted) return;
+    ScaffoldMessenger.of(context)
+      ..hideCurrentSnackBar()
+      ..showSnackBar(
+        SnackBar(
+          content: Text(message),
+          backgroundColor: Colors.redAccent,
+        ),
+      );
+  }
+
   void _onNext() async {
+    if (_isSubmittingDriverApp) return;
+
     if (_capturedIdPath == null) {
-            return;
+      _showValidationError(
+        widget.role == UserRole.driver
+            ? "Please upload your Professional Driver's License photo first."
+            : 'Please upload your valid ID photo before proceeding.',
+      );
+      return;
     }
 
     if (widget.role == UserRole.driver) {
       if (_birthDate == null) {
-                return;
+        _showValidationError('Please select your date of birth.');
+        return;
       }
 
       final age = _computedAge ?? 0;
       if (age < 20 || age > 55) {
-                return;
+        _showValidationError(
+          'Driver applicant age must be between 20 and 55 years old (currently $age).',
+        );
+        return;
       }
 
       if (_profilePhotoPath == null) {
-                return;
+        _showValidationError('Please upload your driver profile selfie photo.');
+        return;
       }
 
       if (_nbiClearancePath == null) {
-                return;
+        _showValidationError('Please upload your NBI Clearance photo.');
+        return;
       }
 
       if (_policeOrBarangayClearancePath == null) {
-                return;
+        _showValidationError('Please upload your Police or Barangay Clearance photo.');
+        return;
       }
 
       if (_isFitToWorkMandatory && _fitToWorkPath == null) {
-                return;
+        _showValidationError(
+          'A Medical Fit-to-Work Certificate is required for drivers aged 50-55.',
+        );
+        return;
       }
 
       final brandModel = _brandModelController.text.trim();
@@ -332,83 +363,107 @@ class _IdUploadScreenState extends State<IdUploadScreen> {
       final plate = _plateNumberController.text.trim();
 
       if (brandModel.isEmpty) {
-                return;
+        _showValidationError('Please enter your motorcycle brand and model.');
+        return;
       }
 
       if (displacement < 110 || displacement > 200) {
-                return;
-      }
-
-      if (year < 2016) {
-                return;
-      }
-
-      if (plate.isEmpty) {
-                return;
-      }
-
-      if (_orPhotoPath == null) {
-                return;
-      }
-
-      if (_crPhotoPath == null) {
-                return;
-      }
-
-      if (!_isMotorcycleOwned) {
-        if (_ownerAuthLetterPath == null || _ownerIdPhotoPath == null) {
-                    return;
-        }
-      }
-
-      if (!_areAllVehiclePhotosUploaded) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(
-            content: Text(
-              'Please upload all 4 tricycle angles (Front, Back, Left, and Right) before proceeding.',
-            ),
-            backgroundColor: Colors.redAccent,
-          ),
+        _showValidationError(
+          'Engine displacement must be between 110cc and 200cc.',
         );
         return;
       }
 
-      // Reset stats for the newly registered driver so earnings/trips/pila start clean
-      await DriverStatsService.resetForNewDriver(
-        fullName: widget.fullName,
-        plateNo: plate,
+      if (year < 2016) {
+        _showValidationError('Motorcycle model year must be 2016 or newer.');
+        return;
+      }
+
+      if (plate.isEmpty) {
+        _showValidationError('Please enter your plate number or MV file number.');
+        return;
+      }
+
+      if (_orPhotoPath == null) {
+        _showValidationError('Please upload your LTO Official Receipt (OR) photo.');
+        return;
+      }
+
+      if (_crPhotoPath == null) {
+        _showValidationError(
+          'Please upload your LTO Certificate of Registration (CR) photo.',
+        );
+        return;
+      }
+
+      if (!_isMotorcycleOwned) {
+        if (_ownerAuthLetterPath == null || _ownerIdPhotoPath == null) {
+          _showValidationError(
+            'Please upload both the Owner Authorization Letter and Owner Valid ID.',
+          );
+          return;
+        }
+      }
+
+      if (!_areAllVehiclePhotosUploaded) {
+        _showValidationError(
+          'Please upload all 4 tricycle angles (Front, Back, Left, and Right) before proceeding.',
+        );
+        return;
+      }
+
+      if (!_biometricConsentGiven || !_locationTelemetryConsentGiven) {
+        _showValidationError(
+          'Please check both privacy and location telemetry consent boxes before proceeding.',
+        );
+        return;
+      }
+
+      setState(() => _isSubmittingDriverApp = true);
+      try {
+        // Reset stats for the newly registered driver so earnings/trips/pila start clean
+        await DriverStatsService.resetForNewDriver(
+          fullName: widget.fullName,
+          plateNo: plate,
+        );
+
+        // Record driver application in SupabaseService
+        await SupabaseService.recordDriverApplication(
+          fullName: widget.fullName,
+          phoneNumber: widget.phoneNumber,
+          birthDate: _birthDate!,
+          licensePhotoUrl: _capturedIdPath!,
+          nbiClearanceUrl: _nbiClearancePath!,
+          policeOrBarangayClearanceUrl: _policeOrBarangayClearancePath!,
+          profilePhotoUrl: _profilePhotoPath!,
+          fitToWorkCertUrl: _fitToWorkPath,
+          motorcycleBrandModel: brandModel,
+          engineDisplacementCc: displacement,
+          modelYear: year,
+          plateOrMvFile: plate,
+          orPhotoUrl: _orPhotoPath!,
+          crPhotoUrl: _crPhotoPath!,
+          isMotorcycleOwned: _isMotorcycleOwned,
+          ownerAuthLetterUrl: _ownerAuthLetterPath,
+          ownerIdPhotoUrl: _ownerIdPhotoPath,
+          vehiclePhotos: _vehiclePhotos.map((k, v) => MapEntry(k, v ?? '')),
+          licenseExpiryDate: _licenseExpiryDate,
+          orcrExpiryDate: _orcrExpiryDate,
+          nbiExpiryDate: _nbiExpiryDate,
+        );
+      } catch (e) {
+        _showValidationError(
+          'Could not submit driver documents. Check your internet and try again. ($e)',
+        );
+        return;
+      } finally {
+        if (mounted) setState(() => _isSubmittingDriverApp = false);
+      }
+    } else if (!_biometricConsentGiven || !_locationTelemetryConsentGiven) {
+      _showValidationError(
+        'Please check both privacy and location telemetry consent boxes before proceeding.',
       );
-
-      // Record driver application in SupabaseService
-      await SupabaseService.recordDriverApplication(
-        fullName: widget.fullName,
-        phoneNumber: widget.phoneNumber,
-        birthDate: _birthDate!,
-        licensePhotoUrl: _capturedIdPath!,
-        nbiClearanceUrl: _nbiClearancePath!,
-        policeOrBarangayClearanceUrl: _policeOrBarangayClearancePath!,
-        profilePhotoUrl: _profilePhotoPath!,
-        fitToWorkCertUrl: _fitToWorkPath,
-        motorcycleBrandModel: brandModel,
-        engineDisplacementCc: displacement,
-        modelYear: year,
-        plateOrMvFile: plate,
-        orPhotoUrl: _orPhotoPath!,
-        crPhotoUrl: _crPhotoPath!,
-        isMotorcycleOwned: _isMotorcycleOwned,
-        ownerAuthLetterUrl: _ownerAuthLetterPath,
-        ownerIdPhotoUrl: _ownerIdPhotoPath,
-        vehiclePhotos: _vehiclePhotos.map((k, v) => MapEntry(k, v ?? '')),
-        licenseExpiryDate: _licenseExpiryDate,
-        orcrExpiryDate: _orcrExpiryDate,
-        nbiExpiryDate: _nbiExpiryDate,
-      );
-    }
-
-    if (!mounted) return;
-
-    if (!_biometricConsentGiven || !_locationTelemetryConsentGiven) {
-            return;
+      return;
     }
 
     if (!mounted) return;
@@ -1115,17 +1170,42 @@ class _IdUploadScreenState extends State<IdUploadScreen> {
                 width: double.infinity,
                 height: 54,
                 child: ElevatedButton(
-                  onPressed: _onNext,
+                  onPressed: _isSubmittingDriverApp ? null : _onNext,
                   style: ElevatedButton.styleFrom(
                     backgroundColor: AppTheme.accentEmerald,
                     foregroundColor: Colors.white,
                     elevation: 0,
                     shape: const StadiumBorder(),
                   ),
-                  child: const Text(
-                    'Next: 1:1 Live Face Verification',
-                    style: TextStyle(fontSize: 16, fontWeight: FontWeight.w700),
-                  ),
+                  child: _isSubmittingDriverApp
+                      ? const Row(
+                          mainAxisAlignment: MainAxisAlignment.center,
+                          children: [
+                            SizedBox(
+                              width: 18,
+                              height: 18,
+                              child: CircularProgressIndicator(
+                                strokeWidth: 2.2,
+                                color: Colors.white,
+                              ),
+                            ),
+                            SizedBox(width: 10),
+                            Text(
+                              'Uploading documents...',
+                              style: TextStyle(
+                                fontSize: 15,
+                                fontWeight: FontWeight.w700,
+                              ),
+                            ),
+                          ],
+                        )
+                      : const Text(
+                          'Next: 1:1 Live Face Verification',
+                          style: TextStyle(
+                            fontSize: 16,
+                            fontWeight: FontWeight.w700,
+                          ),
+                        ),
                 ),
               ),
               const SizedBox(height: 16),

@@ -2637,9 +2637,6 @@ extension _ApplicationsSection on _WebAdminDashboardState {
     String selectedToda = terminalCodes.contains(initialToda)
         ? initialToda
         : (terminalCodes.isNotEmpty ? terminalCodes.first : 'TODA-01');
-    final pilaController = TextEditingController(
-      text: 'Pila #${_driverDirectory.length + 1}',
-    );
 
     final confirmed = await showDialog<bool>(
       context: context,
@@ -2661,7 +2658,7 @@ extension _ApplicationsSection on _WebAdminDashboardState {
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Text(
-                    'Select the TODA terminal and Pila slot for ${app['full_name']}:',
+                    'Select the TODA terminal for ${app['full_name']} (queue order is assigned automatically via FIFO):',
                     style: const TextStyle(fontSize: 12.5, color: Colors.black87),
                   ),
                   const SizedBox(height: 12),
@@ -2712,27 +2709,6 @@ extension _ApplicationsSection on _WebAdminDashboardState {
                       }
                     },
                   ),
-                  const SizedBox(height: 12),
-                  const Text(
-                    'TODA Pila Slot / Number',
-                    style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700),
-                  ),
-                  const SizedBox(height: 6),
-                  TextField(
-                    controller: pilaController,
-                    decoration: InputDecoration(
-                      hintText: 'e.g. Pila #1',
-                      filled: true,
-                      fillColor: const Color(0xFFF8FAFC),
-                      border: OutlineInputBorder(
-                        borderRadius: BorderRadius.circular(10),
-                      ),
-                      contentPadding: const EdgeInsets.symmetric(
-                        horizontal: 12,
-                        vertical: 10,
-                      ),
-                    ),
-                  ),
                 ],
               ),
             ),
@@ -2742,10 +2718,7 @@ extension _ApplicationsSection on _WebAdminDashboardState {
                 child: const Text('Cancel'),
               ),
               ElevatedButton(
-                onPressed: () {
-                  if (pilaController.text.trim().isEmpty) return;
-                  Navigator.pop(ctx, true);
-                },
+                onPressed: () => Navigator.pop(ctx, true),
                 style: ElevatedButton.styleFrom(
                   backgroundColor: WebTheme.brandEmerald,
                   foregroundColor: Colors.white,
@@ -2760,9 +2733,7 @@ extension _ApplicationsSection on _WebAdminDashboardState {
       ),
     );
 
-    final pilaSlot = pilaController.text.trim();
-    pilaController.dispose();
-    if (confirmed != true || pilaSlot.isEmpty || !mounted) return;
+    if (confirmed != true || !mounted) return;
 
     final matchedTerminal = _terminals.cast<Map<String, dynamic>?>().firstWhere(
       (t) => t?['code'] == selectedToda,
@@ -2770,7 +2741,7 @@ extension _ApplicationsSection on _WebAdminDashboardState {
     );
     final terminalName = (matchedTerminal?['name'] ?? selectedToda).toString();
     final note =
-        'Approved by Laoag MINC Officer. Assigned TODA Pila: $selectedToda ($pilaSlot) - $terminalName.';
+        'Approved by Laoag MINC Officer. Assigned TODA Terminal: $selectedToda - $terminalName (Automatic FIFO Queue).';
 
     final stagingDocCols = <String>[
       'license_photo_url',
@@ -2804,13 +2775,13 @@ extension _ApplicationsSection on _WebAdminDashboardState {
             d['phone'] == app['phone_number'] || d['name'] == app['full_name'],
       );
       final dirEntry = {
-        'bodyNo': pilaSlot,
+        'bodyNo': selectedToda,
         'name': app['full_name'],
         'toda': selectedToda,
         'phone': app['phone_number'] ?? '',
         'plateNo': app['plate_or_mv_file'] ?? '1204-IN',
         'profile_photo_url': app['profile_photo_url'] ?? '',
-        'status': 'Offline',
+        'status': _isDriverCurrentlyOnline(app) ? 'Active Duty' : 'Offline',
         'complianceRating': 100,
         'tripsToday': 0,
       };
@@ -2827,7 +2798,7 @@ extension _ApplicationsSection on _WebAdminDashboardState {
         'time': 'Just now',
         'actor': 'MINC Officer Santos',
         'action':
-            '${isReassign ? 'Updated' : 'Approved'} Driver ${app['full_name']} (Assigned $selectedToda $pilaSlot)',
+            '${isReassign ? 'Updated' : 'Approved'} Driver ${app['full_name']} (Assigned $selectedToda - $terminalName)',
       });
     });
 
@@ -2863,14 +2834,14 @@ extension _ApplicationsSection on _WebAdminDashboardState {
     await _dispatchAdminSmsNotice(
       phoneNumber: (app['phone_number'] ?? app['phone'] ?? '').toString(),
       message:
-          'PasadaNorte MINC: Congratulations ${app['full_name'] ?? 'Driver'}! Your franchise application is APPROVED ($selectedToda - $pilaSlot). You may now go online.',
+          'PasadaNorte MINC: Congratulations ${app['full_name'] ?? 'Driver'}! Your franchise application is APPROVED ($selectedToda - $terminalName). You may now go online.',
     );
 
     if (!mounted) return;
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(
         content: Text(
-          '✓ ${app['full_name']} assigned to $selectedToda ($pilaSlot).',
+          '✓ ${app['full_name']} assigned to $selectedToda ($terminalName).',
         ),
         backgroundColor: WebTheme.brandEmerald,
       ),

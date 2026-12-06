@@ -69,17 +69,18 @@ void main() {
       await tester.pumpWidget(createDriverScreen());
       await tester.pump();
 
-      // Initial unread badge is visible on the Message icon
-      expect(find.byKey(const Key('driver_chat_unread_badge')), findsOneWidget);
+      // No static seeded message -> initial unread badge is absent
+      expect(find.byKey(const Key('driver_chat_unread_badge')), findsNothing);
 
-      // Incoming message while chat is closed increments unread badge
+      // Incoming message while chat is closed shows unread badge (1)
       await SupabaseService.sendTripChatMessage(
         senderRole: 'passenger',
         senderName: 'Maria Clara Santos',
         text: 'Nasaan na po kayo manong?',
       );
       await tester.pump();
-      expect(find.text('2'), findsOneWidget);
+      expect(find.byKey(const Key('driver_chat_unread_badge')), findsOneWidget);
+      expect(find.text('1'), findsOneWidget);
 
       // Open Driver Chat Modal -> unread badge clears
       await tester.tap(find.byIcon(Icons.chat_bubble_outline_rounded));

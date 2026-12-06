@@ -1844,6 +1844,11 @@ extension _OperationsSection on _WebAdminDashboardState {
   // 6. TODA PILA QUEUE BOARD (Recommendation 1)
   // ===========================================================================
   Widget _buildTodaQueueBoardView() {
+    final onlineOutsidePila = _driverDirectory.where((d) {
+      if (!_isDriverCurrentlyOnline(d)) return false;
+      return (d['in_pila_terminal_id'] ?? '').toString().trim().isEmpty;
+    }).toList();
+
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
@@ -1851,6 +1856,116 @@ extension _OperationsSection on _WebAdminDashboardState {
         const SizedBox(height: 4),
         const Text('Live First-In First-Out queuing board with driver dwell timers and anti-jump enforcement.', style: TextStyle(color: Colors.grey)),
         const SizedBox(height: 18),
+
+        // Online Drivers currently active outside any TODA Pila geofence
+        Container(
+          margin: const EdgeInsets.only(bottom: 20),
+          padding: const EdgeInsets.all(18),
+          decoration: BoxDecoration(
+            color: Colors.white,
+            borderRadius: BorderRadius.circular(16),
+            border: Border.all(color: const Color(0xFFBBF7D0)),
+          ),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Row(
+                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                children: [
+                  const Row(
+                    children: [
+                      Icon(Icons.wifi_tethering_rounded, color: WebTheme.brandEmerald, size: 22),
+                      SizedBox(width: 10),
+                      Text(
+                        'Online Drivers (Active Duty • Outside Pila)',
+                        style: TextStyle(fontWeight: FontWeight.w800, fontSize: 15),
+                      ),
+                    ],
+                  ),
+                  Container(
+                    padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                    decoration: BoxDecoration(
+                      color: const Color(0xFFECFDF5),
+                      borderRadius: BorderRadius.circular(8),
+                    ),
+                    child: Text(
+                      '${onlineOutsidePila.length} online',
+                      style: const TextStyle(
+                        color: WebTheme.brandEmerald,
+                        fontWeight: FontWeight.w800,
+                        fontSize: 11,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 12),
+              if (onlineOutsidePila.isEmpty)
+                const Padding(
+                  padding: EdgeInsets.all(8.0),
+                  child: Text(
+                    'No online drivers roaming outside TODA Pila geofences right now.',
+                    style: TextStyle(color: Colors.grey, fontSize: 12),
+                  ),
+                )
+              else
+                ...onlineOutsidePila.map(
+                  (d) => Container(
+                    margin: const EdgeInsets.only(bottom: 8),
+                    padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+                    decoration: BoxDecoration(
+                      color: const Color(0xFFF0FDF4),
+                      borderRadius: BorderRadius.circular(10),
+                      border: Border.all(color: const Color(0xFFBBF7D0)),
+                    ),
+                    child: Row(
+                      children: [
+                        Container(
+                          width: 10,
+                          height: 10,
+                          decoration: const BoxDecoration(
+                            color: WebTheme.brandEmerald,
+                            shape: BoxShape.circle,
+                          ),
+                        ),
+                        const SizedBox(width: 12),
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                '${d['name']} (${d['plateNo']})',
+                                style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 13.5),
+                              ),
+                              Text(
+                                '${d['toda']} • Mobile: ${d['phone']}',
+                                style: TextStyle(color: Colors.grey.shade600, fontSize: 11),
+                              ),
+                            ],
+                          ),
+                        ),
+                        Container(
+                          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                          decoration: BoxDecoration(
+                            color: const Color(0xFFD1FAE5),
+                            borderRadius: BorderRadius.circular(6),
+                          ),
+                          child: const Text(
+                            'ONLINE • ACTIVE DUTY',
+                            style: TextStyle(
+                              color: WebTheme.brandEmerald,
+                              fontWeight: FontWeight.w800,
+                              fontSize: 10.5,
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+            ],
+          ),
+        ),
 
         ..._terminals.map((term) {
           final queue = _pilaQueues[term['code']] ?? [];

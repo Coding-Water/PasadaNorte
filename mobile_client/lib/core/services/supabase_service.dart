@@ -862,6 +862,29 @@ class SupabaseService {
     }
   }
 
+  /// Resolves a stored `storage://<bucket>/<path>` or `https://...` document URL
+  /// into a displayable HTTPS URL (1-hour signed URL for private storage buckets).
+  static Future<String?> resolveDocumentDisplayUrl(String? rawUrl) async {
+    final trimmed = (rawUrl ?? '').trim();
+    if (trimmed.isEmpty) return null;
+    if (trimmed.startsWith('http://') || trimmed.startsWith('https://')) {
+      return trimmed;
+    }
+    if (trimmed.startsWith('storage://')) {
+      final rest = trimmed.substring('storage://'.length);
+      final slash = rest.indexOf('/');
+      if (slash <= 0 || slash >= rest.length - 1) return null;
+      final bucket = rest.substring(0, slash);
+      final path = rest.substring(slash + 1);
+      return createPrivateDocumentSignedUrl(
+        bucket: bucket,
+        path: path,
+        expiresInSeconds: 3600,
+      );
+    }
+    return null;
+  }
+
   /// Explicitly purges raw biometric capture image from private storage
   /// immediately upon approval or admin decision (NPC Circular No. 2023-03).
   static Future<bool> purgeBiometricStagingImage({
@@ -1303,17 +1326,24 @@ class SupabaseService {
     }
   }
 
-  /// Launches the native mobile phone dialer (`tel:<phone>`) when Wi-Fi/data is unavailable.
+  /// Launches the native mobile phone dialer (`tel:<phone>`).
   static Future<bool> launchCellularPhoneCall(String rawPhone) async {
     final clean = rawPhone.replaceAll(RegExp(r'[^0-9+]'), '');
     final uri = Uri(scheme: 'tel', path: clean.isEmpty ? '+639178402291' : clean);
     lastLaunchedTelUri = uri.toString();
-    try {
+    if (debugForceOnlineForCall != null) {
       unawaited(
         launchUrl(uri, mode: LaunchMode.externalApplication)
             .catchError((_) => false),
       );
       return true;
+    }
+    try {
+      final opened = await launchUrl(uri, mode: LaunchMode.externalApplication)
+          .catchError((_) => false);
+      if (opened) return true;
+      return await launchUrl(uri, mode: LaunchMode.platformDefault)
+          .catchError((_) => false);
     } catch (_) {
       return false;
     }
@@ -1345,6 +1375,7 @@ class SupabaseService {
   /// Broadcasts ride request from passenger to online drivers via Supabase Realtime
   static Future<String> broadcastRideRequest({
     required String passengerName,
+    String? passengerPhone,
     required String pickupName,
     required double pickupLat,
     required double pickupLng,
@@ -1363,6 +1394,8 @@ class SupabaseService {
     final payload = <String, dynamic>{
       'ride_id': effectiveRideId,
       'passenger_name': passengerName,
+      if (passengerPhone != null && passengerPhone.trim().isNotEmpty)
+        'passenger_phone': passengerPhone.trim(),
       'pickup_name': pickupName,
       'pickup_lat': pickupLat,
       'pickup_lng': pickupLng,

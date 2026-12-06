@@ -41,10 +41,13 @@ class _DriverMapDutyScreenState extends State<DriverMapDutyScreen>
   LatLng _driverLocation = LocationService.cachedUserHomeLocation.latLng;
   bool _hasRealGpsFix = false;
   String _driverPhone = '';
+  String? _driverProfilePhotoUrl;
+  Position? _lastGpsPosition;
   final MapController _mapController = MapController();
   List<DemandZoneForecast> _zoneForecasts = [];
   StreamSubscription<Position>? _driverGpsSub;
   Timer? _presenceHeartbeatTimer;
+  Timer? _pilaDwellTimer;
   DateTime? _terminalEnteredAt;
   String? _queuedTerminalId;
 
@@ -157,7 +160,7 @@ class _DriverMapDutyScreenState extends State<DriverMapDutyScreen>
       _driverGpsSub = Geolocator.getPositionStream(
         locationSettings: const LocationSettings(
           accuracy: LocationAccuracy.high,
-          distanceFilter: 5,
+          distanceFilter: 0,
         ),
       ).listen((pos) {
         if (!mounted ||
@@ -166,6 +169,7 @@ class _DriverMapDutyScreenState extends State<DriverMapDutyScreen>
         }
         final isFirst = !_hasRealGpsFix;
         _hasRealGpsFix = true;
+        _lastGpsPosition = pos;
         final next = LatLng(pos.latitude, pos.longitude);
         LocationService.cachedUserHomeLocation = LocationPoint(
           name: LocationService.cachedUserHomeLocation.name,
@@ -192,6 +196,7 @@ class _DriverMapDutyScreenState extends State<DriverMapDutyScreen>
         LocationService.isWithinServiceArea(pos.latitude, pos.longitude)) {
       final next = LatLng(pos.latitude, pos.longitude);
       _hasRealGpsFix = true;
+      _lastGpsPosition = pos;
       setState(() => _driverLocation = next);
       _mapController.move(next, 17.5);
       _evaluateDriverPilaPresence(pos);
@@ -210,7 +215,14 @@ class _DriverMapDutyScreenState extends State<DriverMapDutyScreen>
     }
   }
 
-  void _evaluateDriverPilaPresence(Position pos) {
+  void _evaluateDriverPilaPresence([Position? pos]) {
+    if (pos != null) {
+      _lastGpsPosition = pos;
+    }
+    final lat = pos?.latitude ?? _lastGpsPosition?.latitude ?? _driverLocation.latitude;
+    final lng = pos?.longitude ?? _lastGpsPosition?.longitude ?? _driverLocation.longitude;
+    final rawSpeed = pos?.speed ?? _lastGpsPosition?.speed ?? 0.0;
+
     if (!_isOnline || _isOnActiveTrip || TodaQueueService.laoagTerminals.isEmpty) {
       _terminalEnteredAt = null;
       if (_queuedTerminalId != null) {
@@ -222,8 +234,8 @@ class _DriverMapDutyScreenState extends State<DriverMapDutyScreen>
             SupabaseService.setDriverDutyStatus(
               phoneNumber: _driverPhone,
               isOnline: _isOnline,
-              lat: pos.latitude,
-              lng: pos.longitude,
+              lat: lat,
+              lng: lng,
               inPilaTerminalId: null,
               updatePila: true,
             ),
@@ -234,26 +246,53 @@ class _DriverMapDutyScreenState extends State<DriverMapDutyScreen>
       return;
     }
 
-    final nearest =
-        TodaQueueService.findNearestTerminal(pos.latitude, pos.longitude);
-    final speedKmh =
-        (pos.speed.isFinite && pos.speed >= 0) ? pos.speed * 3.6 : 0.0;
     final driverToda = DriverStatsService.todaAssociation.trim();
-    final todaMatches = driverToda.isEmpty ||
-        driverToda == 'No Assigned TODA Yet' ||
-        driverToda.toLowerCase() == nearest.terminal.todaCode.toLowerCase();
+    final hasAssignedToda =
+        driverToda.isNotEmpty && driverToda != 'No Assigned TODA Yet';
 
-    if (nearest.distanceMeters <= nearest.terminal.radiusMeters &&
-        speedKmh <= nearest.terminal.speedLimitKmh &&
+    // Prefer terminals matching the driver's assigned TODA code so an adjacent
+    // terminal of a different TODA never shadows the driver's own Pila geofence.
+    TodaTerminal? targetTerminal;
+    double targetDistanceMeters = double.infinity;
+    if (hasAssignedToda) {
+      for (final term in TodaQueueService.laoagTerminals) {
+        if (term.todaCode.trim().toLowerCase() != driverToda.toLowerCase()) {
+          continue;
+        }
+        final distM = LocationService.calculateDistanceInKm(
+              lat,
+              lng,
+              term.centerPoint.latitude,
+              term.centerPoint.longitude,
+            ) *
+            1000.0;
+        if (distM < targetDistanceMeters) {
+          targetDistanceMeters = distM;
+          targetTerminal = term;
+        }
+      }
+    }
+    if (targetTerminal == null) {
+      final nearest = TodaQueueService.findNearestTerminal(lat, lng);
+      targetTerminal = nearest.terminal;
+      targetDistanceMeters = nearest.distanceMeters;
+    }
+
+    final speedKmh = (rawSpeed.isFinite && rawSpeed >= 0) ? rawSpeed * 3.6 : 0.0;
+    final todaMatches = !hasAssignedToda ||
+        driverToda.toLowerCase() == targetTerminal.todaCode.trim().toLowerCase();
+
+    if (targetDistanceMeters <= targetTerminal.radiusMeters &&
+        speedKmh <= targetTerminal.speedLimitKmh &&
         todaMatches) {
       _terminalEnteredAt ??= DateTime.now();
       final dwellSeconds =
           DateTime.now().difference(_terminalEnteredAt!).inSeconds;
-      if (dwellSeconds >= nearest.terminal.dwellTimeSeconds &&
-          _queuedTerminalId != nearest.terminal.id) {
-        _queuedTerminalId = nearest.terminal.id;
+      if (dwellSeconds >= targetTerminal.dwellTimeSeconds &&
+          _queuedTerminalId != targetTerminal.id) {
+        _queuedTerminalId = targetTerminal.id;
         TodaQueueService.enqueueDriverAtTail(
-          nearest.terminal.id,
+          targetTerminal.id,
           widget.fullName,
           DriverStatsService.bodyNumber,
         );
@@ -262,9 +301,9 @@ class _DriverMapDutyScreenState extends State<DriverMapDutyScreen>
             SupabaseService.setDriverDutyStatus(
               phoneNumber: _driverPhone,
               isOnline: true,
-              lat: pos.latitude,
-              lng: pos.longitude,
-              inPilaTerminalId: nearest.terminal.id,
+              lat: lat,
+              lng: lng,
+              inPilaTerminalId: targetTerminal.id,
               updatePila: true,
             ),
           );
@@ -282,8 +321,8 @@ class _DriverMapDutyScreenState extends State<DriverMapDutyScreen>
             SupabaseService.setDriverDutyStatus(
               phoneNumber: _driverPhone,
               isOnline: true,
-              lat: pos.latitude,
-              lng: pos.longitude,
+              lat: lat,
+              lng: lng,
               inPilaTerminalId: null,
               updatePila: true,
             ),
@@ -336,6 +375,12 @@ class _DriverMapDutyScreenState extends State<DriverMapDutyScreen>
     );
     final appRow = await SupabaseService.getDriverApplicationByPhone(phone);
     if (!mounted || appRow == null) return;
+    final resolvedPhoto = await SupabaseService.resolveDocumentDisplayUrl(
+      appRow['profile_photo_url']?.toString(),
+    );
+    if (resolvedPhoto != null && mounted) {
+      _driverProfilePhotoUrl = resolvedPhoto;
+    }
     if (appRow['toda_code'] != null &&
         appRow['toda_code'].toString().trim().isNotEmpty) {
       DriverStatsService.todaAssociation = appRow['toda_code'].toString().trim();
@@ -395,6 +440,16 @@ class _DriverMapDutyScreenState extends State<DriverMapDutyScreen>
 
         final todaCode = (matched['toda_code'] ?? '').toString().trim();
         final plateNo = (matched['plate_or_mv_file'] ?? '').toString().trim();
+        final rawPhoto = (matched['profile_photo_url'] ?? '').toString().trim();
+        if (rawPhoto.isNotEmpty && _driverProfilePhotoUrl == null) {
+          unawaited(
+            SupabaseService.resolveDocumentDisplayUrl(rawPhoto).then((url) {
+              if (url != null && mounted) {
+                setState(() => _driverProfilePhotoUrl = url);
+              }
+            }),
+          );
+        }
         final appStatus =
             (matched['application_status'] ?? '').toString().trim().toLowerCase();
 
@@ -431,7 +486,10 @@ class _DriverMapDutyScreenState extends State<DriverMapDutyScreen>
             ),
           );
         }
-        if (mounted) setState(() {});
+        if (mounted) {
+          setState(() {});
+          if (_isOnline && _hasRealGpsFix) _evaluateDriverPilaPresence();
+        }
       }, onError: (_) {});
     } catch (_) {}
   }
@@ -443,7 +501,10 @@ class _DriverMapDutyScreenState extends State<DriverMapDutyScreen>
           .stream(primaryKey: ['id'])
           .listen((rows) {
         TodaQueueService.replaceTerminalsFromSupabase(rows);
-        if (mounted) setState(() {});
+        if (mounted) {
+          setState(() {});
+          if (_isOnline && _hasRealGpsFix) _evaluateDriverPilaPresence();
+        }
       }, onError: (_) {});
     } catch (_) {}
   }
@@ -464,6 +525,7 @@ class _DriverMapDutyScreenState extends State<DriverMapDutyScreen>
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
     _presenceHeartbeatTimer?.cancel();
+    _pilaDwellTimer?.cancel();
     _driverGpsSub?.cancel();
     if (_driverPhone.isNotEmpty && _isOnline) {
       unawaited(
@@ -525,9 +587,10 @@ class _DriverMapDutyScreenState extends State<DriverMapDutyScreen>
       _isOnline = !_isOnline;
     });
     _presenceHeartbeatTimer?.cancel();
+    _pilaDwellTimer?.cancel();
     if (_isOnline) {
       _presenceHeartbeatTimer = Timer.periodic(
-        const Duration(seconds: 60),
+        const Duration(seconds: 45),
         (_) {
           if (_isOnline && _driverPhone.isNotEmpty) {
             unawaited(
@@ -538,6 +601,16 @@ class _DriverMapDutyScreenState extends State<DriverMapDutyScreen>
                 lng: _driverLocation.longitude,
               ),
             );
+          }
+        },
+      );
+      // Re-evaluate stationary dwell every 3 seconds so parked drivers inside a
+      // TODA geofence auto-join once dwellTimeSeconds elapses without needing movement.
+      _pilaDwellTimer = Timer.periodic(
+        const Duration(seconds: 3),
+        (_) {
+          if (_isOnline && !_isOnActiveTrip && _hasRealGpsFix && mounted) {
+            _evaluateDriverPilaPresence();
           }
         },
       );
@@ -783,6 +856,9 @@ class _DriverMapDutyScreenState extends State<DriverMapDutyScreen>
                         driverLng: _driverLocation.longitude,
                         extra: {
                           'ride_id': rideId,
+                          if (_driverProfilePhotoUrl != null &&
+                              _driverProfilePhotoUrl!.isNotEmpty)
+                            'driver_photo_url': _driverProfilePhotoUrl,
                         },
                       ),
                     );
@@ -817,7 +893,11 @@ class _DriverMapDutyScreenState extends State<DriverMapDutyScreen>
                           builder: (_) => DriverActiveTripScreen(
                             rideId: rideId.isEmpty ? null : rideId,
                             driverName: widget.fullName,
+                            driverPhone: _driverPhone,
+                            driverPhotoUrl: _driverProfilePhotoUrl,
                             passengerName: passengerName,
+                            passengerPhone:
+                                (request['passenger_phone'] ?? '').toString(),
                             passengerCategory: passengerCategory,
                             initialDriverLocation: _driverLocation,
                             pickupPoint: LocationPoint(

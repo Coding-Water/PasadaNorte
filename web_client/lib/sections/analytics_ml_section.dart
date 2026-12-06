@@ -770,6 +770,51 @@ extension _AnalyticsMlSection on _WebAdminDashboardState {
                             ),
                           ),
                         ),
+                        // Live Online Drivers (shown even when outside any TODA Pila)
+                        ..._driverDirectory.where((d) {
+                          if (!_isDriverCurrentlyOnline(d)) return false;
+                          return d['current_lat'] is num &&
+                              d['current_lng'] is num;
+                        }).map((d) {
+                          final inPila = (d['in_pila_terminal_id'] ?? '')
+                              .toString()
+                              .trim()
+                              .isNotEmpty;
+                          return Marker(
+                            point: LatLng(
+                              (d['current_lat'] as num).toDouble(),
+                              (d['current_lng'] as num).toDouble(),
+                            ),
+                            width: 30,
+                            height: 30,
+                            child: Tooltip(
+                              message:
+                                  '${d['name']} (${d['plateNo']}) • ONLINE (${inPila ? 'In Pila' : 'Active Duty • Outside Pila'})',
+                              child: Container(
+                                decoration: BoxDecoration(
+                                  color: WebTheme.brandEmerald,
+                                  shape: BoxShape.circle,
+                                  border: Border.all(
+                                    color: Colors.white,
+                                    width: 2,
+                                  ),
+                                  boxShadow: [
+                                    BoxShadow(
+                                      color: WebTheme.brandEmerald
+                                          .withValues(alpha: 0.45),
+                                      blurRadius: 6,
+                                    ),
+                                  ],
+                                ),
+                                child: const Icon(
+                                  Icons.electric_rickshaw_rounded,
+                                  color: Colors.white,
+                                  size: 15,
+                                ),
+                              ),
+                            ),
+                          );
+                        }),
                       ],
                     ),
                   ],
