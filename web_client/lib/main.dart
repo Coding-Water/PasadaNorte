@@ -390,9 +390,9 @@ class _WebAdminDashboardState extends State<WebAdminDashboard> {
 
   // Digital Pila Calibration & Field Validation State (Synced from Supabase toda_terminals)
   String _selectedCalibrationTerminalId = '';
-  double _simulatedDistanceMeters = 8.0;
-  double _simulatedSpeedKmh = 0.0;
-  int _simulatedDwellSeconds = 35;
+  final double _simulatedDistanceMeters = 8.0;
+  final double _simulatedSpeedKmh = 0.0;
+  final int _simulatedDwellSeconds = 35;
   bool _ntpClockSynced = true;
   int _ntpDriftMs = 3;
 
