@@ -10,6 +10,7 @@ user trips only (starting at 0), and upserts hourly forecasts into Supabase.
 import json
 import math
 import os
+import re
 import urllib.request
 from collections import defaultdict
 from datetime import datetime, timedelta, timezone
@@ -77,12 +78,20 @@ def fetch_active_zones(supabase_url: str, service_key: str) -> list[tuple[str, s
     return ZONES
 
 
-def map_destination_to_zone(dropoff_text: str, zones: list[tuple[str, str, list[str]]]) -> str:
-    text = (dropoff_text or "").lower()
+def _matches_whole_word(text: str, needle: str) -> bool:
+    return re.search(rf"(?<![a-z0-9]){re.escape(needle)}(?![a-z0-9])", text) is not None
+
+
+def map_destination_to_zone(dropoff_text: str, zones: list[tuple[str, str, list[str]]]) -> str | None:
+    text = (dropoff_text or "").lower().strip()
+    if not text:
+        return None
     for code, _, keywords in zones:
-        if code.lower() in text or any(k in text for k in keywords):
+        if _matches_whole_word(text, code.lower()) or any(
+            _matches_whole_word(text, k) for k in keywords if k
+        ):
             return code
-    return "Z01"
+    return None
 
 
 def fetch_live_trips(
@@ -121,6 +130,8 @@ def fetch_live_trips(
         except ValueError:
             continue
         zone_code = map_destination_to_zone(str(row.get("dropoff_location", "")), zones)
+        if zone_code is None:
+            continue
         parsed_trips.append((zone_code, ts.astimezone(PH_TZ)))
         if ts >= cutoff:
             live_1h[zone_code] += 1

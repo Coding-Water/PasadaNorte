@@ -2237,7 +2237,9 @@ class _WebAdminDashboardState extends State<WebAdminDashboard> {
           final code = _mapDropoffToZoneCode(
             row['dropoff_location']?.toString() ?? '',
           );
-          counts[code] = (counts[code] ?? 0.0) + 1.0;
+          if (code != null) {
+            counts[code] = (counts[code] ?? 0.0) + 1.0;
+          }
         }
         if (mounted) {
           setState(() {
@@ -2304,20 +2306,24 @@ class _WebAdminDashboardState extends State<WebAdminDashboard> {
     );
   }
 
-  String _mapDropoffToZoneCode(String dropoff) {
+  String? _mapDropoffToZoneCode(String dropoff) {
     final text = dropoff.toLowerCase();
+    if (text.trim().isEmpty) return null;
+    bool matchesWholeWord(String needle) => RegExp(
+          '(?<![a-z0-9])${RegExp.escape(needle)}(?![a-z0-9])',
+        ).hasMatch(text);
     for (final z in _mlZones) {
       final code = z['code']?.toString() ?? '';
-      if (code.isNotEmpty && text.contains(code.toLowerCase())) return code;
+      if (code.isNotEmpty && matchesWholeWord(code.toLowerCase())) return code;
       final kwRaw = z['keywords']?.toString() ?? '';
       if (kwRaw.isNotEmpty) {
         for (final kw in kwRaw.split(',')) {
           final k = kw.trim().toLowerCase();
-          if (k.isNotEmpty && text.contains(k)) return code;
+          if (k.isNotEmpty && matchesWholeWord(k)) return code;
         }
       }
     }
-    return 'Z01';
+    return null;
   }
 
   Future<void> _saveFareGuideToSupabase() async {
