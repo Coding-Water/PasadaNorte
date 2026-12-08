@@ -365,8 +365,8 @@ class _DriverActiveTripScreenState extends State<DriverActiveTripScreen>
       _gpsSub?.cancel();
       _gpsSub = Geolocator.getPositionStream(
         locationSettings: const LocationSettings(
-          accuracy: LocationAccuracy.high,
-          distanceFilter: 5,
+          accuracy: LocationAccuracy.bestForNavigation,
+          distanceFilter: 2,
         ),
       ).listen(_onDriverGpsPosition, onError: (_) {});
     } catch (_) {}
@@ -403,7 +403,26 @@ class _DriverActiveTripScreenState extends State<DriverActiveTripScreen>
         !LocationService.isWithinServiceArea(pos.latitude, pos.longitude)) {
       return;
     }
+    // Reject coarse indoor/cell-tower GPS fixes so the driver pin never jumps
+    // off the road right after accepting a ride.
+    if (pos.accuracy.isFinite && pos.accuracy > 35.0) {
+      return;
+    }
     final nextPos = LatLng(pos.latitude, pos.longitude);
+    final jumpMeters = LocationService.calculateDistanceInKm(
+          _currentDriverLocation.latitude,
+          _currentDriverLocation.longitude,
+          nextPos.latitude,
+          nextPos.longitude,
+        ) *
+        1000.0;
+    final speedMps = (pos.speed.isFinite && pos.speed >= 0) ? pos.speed : 0.0;
+    if (pos.accuracy.isFinite &&
+        pos.accuracy > 22.0 &&
+        speedMps < 1.5 &&
+        jumpMeters > 20.0) {
+      return;
+    }
     setState(() {
       _currentDriverLocation = nextPos;
       if (pos.heading.isFinite && pos.heading >= 0) {

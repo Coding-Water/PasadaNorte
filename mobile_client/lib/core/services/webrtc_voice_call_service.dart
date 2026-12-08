@@ -148,8 +148,14 @@ class WebRtcVoiceCallService {
       _pc!.onConnectionState = (RTCPeerConnectionState state) {
         if (state == RTCPeerConnectionState.RTCPeerConnectionStateConnected) {
           mediaConnectedNotifier.value = true;
-          // Re-apply loudspeaker routing once WebRTC media connects on Android.
+          // Re-apply loudspeaker/earpiece routing once WebRTC media connects on Android
+          // and again after 400ms in case AudioManager resets routing during setup.
           unawaited(setSpeakerphone(_speakerOn));
+          Future.delayed(const Duration(milliseconds: 400), () {
+            if (_pc != null) {
+              unawaited(setSpeakerphone(_speakerOn));
+            }
+          });
         } else if (state ==
                 RTCPeerConnectionState.RTCPeerConnectionStateFailed ||
             state ==
@@ -280,8 +286,41 @@ class WebRtcVoiceCallService {
     if (SupabaseService.debugForceOnlineForCall != null || kIsWeb) return;
     try {
       await Helper.setAndroidAudioConfiguration(
-        AndroidAudioConfiguration.communication,
+        AndroidAudioConfiguration(
+          manageAudioFocus: true,
+          androidAudioMode: AndroidAudioMode.inCommunication,
+          androidAudioFocusMode: AndroidAudioFocusMode.gain,
+          androidAudioStreamType: AndroidAudioStreamType.voiceCall,
+          androidAudioAttributesUsageType:
+              AndroidAudioAttributesUsageType.voiceCommunication,
+          androidAudioAttributesContentType:
+              AndroidAudioAttributesContentType.speech,
+        ),
       );
+      // On Android 12+ (API 31+), selectAudioOutput is required to switch
+      // away from loudspeaker back to earpiece reliably.
+      final outputs = await Helper.enumerateDevices('audiooutput');
+      MediaDeviceInfo? target;
+      for (final d in outputs) {
+        final id = d.deviceId.toLowerCase();
+        final label = d.label.toLowerCase();
+        final isSpeaker = id.contains('speaker') || label.contains('speaker');
+        final isEarpiece = id.contains('earpiece') ||
+            label.contains('earpiece') ||
+            id.contains('receiver') ||
+            label.contains('receiver');
+        if (on && isSpeaker) {
+          target = d;
+          break;
+        }
+        if (!on && isEarpiece) {
+          target = d;
+          break;
+        }
+      }
+      if (target != null) {
+        await Helper.selectAudioOutput(target.deviceId);
+      }
       await Helper.setSpeakerphoneOn(on);
     } catch (_) {}
   }

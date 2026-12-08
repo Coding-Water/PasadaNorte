@@ -160,12 +160,15 @@ class _DriverMapDutyScreenState extends State<DriverMapDutyScreen>
       _driverGpsSub?.cancel();
       _driverGpsSub = Geolocator.getPositionStream(
         locationSettings: const LocationSettings(
-          accuracy: LocationAccuracy.high,
+          accuracy: LocationAccuracy.bestForNavigation,
           distanceFilter: 0,
         ),
       ).listen((pos) {
         if (!mounted ||
             !LocationService.isWithinServiceArea(pos.latitude, pos.longitude)) {
+          return;
+        }
+        if (_hasRealGpsFix && pos.accuracy.isFinite && pos.accuracy > 35.0) {
           return;
         }
         final isFirst = !_hasRealGpsFix;

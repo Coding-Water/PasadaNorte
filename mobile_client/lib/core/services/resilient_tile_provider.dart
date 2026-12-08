@@ -15,7 +15,6 @@ class ResilientCachedTileProvider extends TileProvider {
   static final ResilientCachedTileProvider instance =
       ResilientCachedTileProvider._();
 
-  static const List<String> _cartoSubdomains = ['a', 'b', 'c', 'd'];
   static const List<int> _autoRetryDelaysSec = [3, 6, 10, 15, 20];
   static const Duration _requestTimeout = Duration(seconds: 5);
   static const Duration _providerCooldown = Duration(seconds: 60);
@@ -105,7 +104,8 @@ class ResilientCachedTileProvider extends TileProvider {
 
   static Directory _getCacheDir() {
     if (_cacheDir != null) return _cacheDir!;
-    final dir = Directory('${Directory.systemTemp.path}/pasadanorte_map_tiles');
+    // v2 directory invalidates any previously cached Carto "API KEY REQUIRED" PNGs.
+    final dir = Directory('${Directory.systemTemp.path}/pasadanorte_map_tiles_v2');
     if (!dir.existsSync()) {
       dir.createSync(recursive: true);
     }
@@ -168,7 +168,6 @@ class ResilientCachedTileProvider extends TileProvider {
     TileCoordinates coords,
   ) {
     final candidates = <String>[];
-    final shard = (coords.x + coords.y) & 3;
     final isSatellite = primaryUrl.contains('lyrs=y');
 
     void addUnique(String url) {
@@ -177,25 +176,25 @@ class ResilientCachedTileProvider extends TileProvider {
       }
     }
 
+    final safeZ = coords.z > 18 ? 18 : coords.z;
+    final shift = coords.z - safeZ;
+    final esriX = coords.x >> shift;
+    final esriY = coords.y >> shift;
+
     if (isSatellite) {
       addUnique(_shardGoogleHost(primaryUrl, coords));
-      final safeZ = coords.z > 18 ? 18 : coords.z;
-      final shift = coords.z - safeZ;
-      final x = coords.x >> shift;
-      final y = coords.y >> shift;
       addUnique(
-        'https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/$safeZ/$y/$x',
+        'https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/$safeZ/$esriY/$esriX',
       );
       return candidates;
     }
 
     addUnique(_shardGoogleHost(primaryUrl, coords));
-    final cartoSub = _cartoSubdomains[shard];
-    addUnique(
-      'https://$cartoSub.basemaps.cartocdn.com/rastertiles/voyager/${coords.z}/${coords.x}/${coords.y}.png',
-    );
     addUnique(
       'https://tile.openstreetmap.org/${coords.z}/${coords.x}/${coords.y}.png',
+    );
+    addUnique(
+      'https://server.arcgisonline.com/ArcGIS/rest/services/World_Street_Map/MapServer/tile/$safeZ/$esriY/$esriX',
     );
     return candidates;
   }
@@ -209,7 +208,6 @@ class ResilientCachedTileProvider extends TileProvider {
 
   static String _providerKeyFor(String url) {
     if (url.contains('google.com')) return 'google';
-    if (url.contains('cartocdn.com')) return 'carto';
     if (url.contains('openstreetmap.org')) return 'osm';
     if (url.contains('arcgisonline.com')) return 'esri';
     return Uri.tryParse(url)?.host ?? url;

@@ -60,8 +60,8 @@ void main() {
       expect(ResilientCachedTileProvider.isValidImageBytes(validJpg), isTrue);
     });
 
-    test('resolveCandidateUrls shards Google mt0-mt3 and appends Carto + OSM or Esri fallbacks', () {
-      // (437768 + 235184) & 3 == 0 -> mt0 / a.basemaps.cartocdn.com
+    test('resolveCandidateUrls shards Google mt0-mt3 and appends keyless OSM + Esri fallbacks', () {
+      // (437768 + 235184) & 3 == 0 -> mt0
       const z19Even = TileCoordinates(437768, 235184, 19);
       final streetCandidates = ResilientCachedTileProvider.resolveCandidateUrls(
         'https://mt1.google.com/vt/lyrs=m&x=437768&y=235184&z=19',
@@ -69,11 +69,11 @@ void main() {
       );
       expect(streetCandidates, [
         'https://mt0.google.com/vt/lyrs=m&x=437768&y=235184&z=19',
-        'https://a.basemaps.cartocdn.com/rastertiles/voyager/19/437768/235184.png',
         'https://tile.openstreetmap.org/19/437768/235184.png',
+        'https://server.arcgisonline.com/ArcGIS/rest/services/World_Street_Map/MapServer/tile/18/117592/218884',
       ]);
 
-      // (437769 + 235184) & 3 == 1 -> mt1 / b.basemaps.cartocdn.com
+      // (437769 + 235184) & 3 == 1 -> mt1
       const z19Odd = TileCoordinates(437769, 235184, 19);
       final oddCandidates = ResilientCachedTileProvider.resolveCandidateUrls(
         'https://mt1.google.com/vt/lyrs=m&x=437769&y=235184&z=19',
@@ -82,7 +82,7 @@ void main() {
       expect(oddCandidates.first, 'https://mt1.google.com/vt/lyrs=m&x=437769&y=235184&z=19');
       expect(
         oddCandidates[1],
-        'https://b.basemaps.cartocdn.com/rastertiles/voyager/19/437769/235184.png',
+        'https://tile.openstreetmap.org/19/437769/235184.png',
       );
 
       final satCandidates = ResilientCachedTileProvider.resolveCandidateUrls(
@@ -95,7 +95,7 @@ void main() {
       ]);
     });
 
-    test('resolveFallbackUrl returns Carto Voyager for Streets and clamped Esri for Satellite', () {
+    test('resolveFallbackUrl returns OSM for Streets and clamped Esri for Satellite', () {
       const z19 = TileCoordinates(437768, 235184, 19);
       final streetFallback = ResilientCachedTileProvider.resolveFallbackUrl(
         'https://mt1.google.com/vt/lyrs=m&x=437768&y=235184&z=19',
@@ -103,7 +103,7 @@ void main() {
       );
       expect(
         streetFallback,
-        'https://a.basemaps.cartocdn.com/rastertiles/voyager/19/437768/235184.png',
+        'https://tile.openstreetmap.org/19/437768/235184.png',
       );
 
       final satFallback = ResilientCachedTileProvider.resolveFallbackUrl(
