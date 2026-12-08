@@ -311,7 +311,7 @@ class _DriverMapDutyScreenState extends State<DriverMapDutyScreen>
               lng: lng,
               inPilaTerminalId: targetTerminal.id,
               updatePila: true,
-            ),
+            ).then((_) => _refreshLivePilaQueues()),
           );
         }
         if (mounted) setState(() {});
@@ -515,35 +515,57 @@ class _DriverMapDutyScreenState extends State<DriverMapDutyScreen>
     } catch (_) {}
   }
 
+  void _applyLivePilaRows(List<Map<String, dynamic>> rows) {
+    TodaQueueService.syncQueuesFromSupabaseDrivers(
+      rows,
+      currentDriverName: widget.fullName,
+      currentDriverPhone: _driverPhone,
+    );
+    // Keep _queuedTerminalId aligned with authoritative cloud FIFO state
+    if (_queuedTerminalId != null &&
+        !TodaQueueService.isDriverQueued(
+          _queuedTerminalId!,
+          driverName: widget.fullName,
+        )) {
+      // Wait for our own setDriverDutyStatus echo before clearing local state
+    } else {
+      for (final t in TodaQueueService.laoagTerminals) {
+        if (TodaQueueService.isDriverQueued(t.id, driverName: widget.fullName)) {
+          _queuedTerminalId = t.id;
+          break;
+        }
+      }
+    }
+    if (mounted) setState(() {});
+  }
+
+  Future<void> _refreshLivePilaQueues() async {
+    try {
+      final rows = await Supabase.instance.client
+          .from('driver_applications')
+          .select(
+            'id, full_name, phone_number, plate_or_mv_file, toda_code, '
+            'is_online, in_pila_terminal_id, pila_joined_at, last_seen_at',
+          )
+          .eq('is_online', true);
+      if (!mounted) return;
+      _applyLivePilaRows(
+        (rows as List)
+            .whereType<Map>()
+            .map((e) => Map<String, dynamic>.from(e))
+            .toList(),
+      );
+    } catch (_) {}
+  }
+
   void _listenToLivePilaDrivers() {
+    unawaited(_refreshLivePilaQueues());
     try {
       _pilaDriversSub = Supabase.instance.client
           .from('driver_applications')
           .stream(primaryKey: ['id'])
           .eq('is_online', true)
-          .listen((rows) {
-        TodaQueueService.syncQueuesFromSupabaseDrivers(
-          rows,
-          currentDriverName: widget.fullName,
-          currentDriverPhone: _driverPhone,
-        );
-        // Keep _queuedTerminalId aligned with authoritative cloud FIFO state
-        if (_queuedTerminalId != null &&
-            !TodaQueueService.isDriverQueued(
-              _queuedTerminalId!,
-              driverName: widget.fullName,
-            )) {
-          // Wait for our own setDriverDutyStatus echo before clearing local state
-        } else {
-          for (final t in TodaQueueService.laoagTerminals) {
-            if (TodaQueueService.isDriverQueued(t.id, driverName: widget.fullName)) {
-              _queuedTerminalId = t.id;
-              break;
-            }
-          }
-        }
-        if (mounted) setState(() {});
-      }, onError: (_) {});
+          .listen(_applyLivePilaRows, onError: (_) {});
     } catch (_) {}
   }
 
@@ -551,7 +573,16 @@ class _DriverMapDutyScreenState extends State<DriverMapDutyScreen>
     try {
       SupabaseService.getDispatchChannel();
       _rideRequestedSubscription =
-          SupabaseService.onRideRequested.listen((payload) {
+          SupabaseService.onRideRequested.listen((payload) async {
+        if (!_isOnline || !mounted || _isDispatchDialogOpen || _isOnActiveTrip) {
+          return;
+        }
+        // Always pull latest cloud Pila order before computing FIFO delay so
+        // Rank #2 never fires simultaneously with Rank #1.
+        try {
+          await _refreshLivePilaQueues()
+              .timeout(const Duration(milliseconds: 900));
+        } catch (_) {}
         if (!_isOnline || !mounted || _isDispatchDialogOpen || _isOnActiveTrip) {
           return;
         }
@@ -564,28 +595,43 @@ class _DriverMapDutyScreenState extends State<DriverMapDutyScreen>
           return;
         }
         final rideId = (payload['ride_id'] ?? '').toString();
+        final myRank = (_queuedTerminalId != null && _queuedTerminalId!.isNotEmpty)
+            ? TodaQueueService.getCurrentDriverRank(
+                _queuedTerminalId!,
+                driverName: widget.fullName,
+              )
+            : 0;
         _fifoDispatchDelayTimer?.cancel();
         StreamSubscription<Map<String, dynamic>>? acceptedSub;
-        StreamSubscription<Map<String, dynamic>>? canceledSub;
+        StreamSubscription<Map<String, dynamic>>? stageSub;
         void cancelWait() {
           _fifoDispatchDelayTimer?.cancel();
           acceptedSub?.cancel();
-          canceledSub?.cancel();
+          stageSub?.cancel();
         }
         acceptedSub = SupabaseService.onRideAccepted.listen((acc) {
           final accId = (acc['ride_id'] ?? '').toString();
           if (rideId.isEmpty || accId == rideId) cancelWait();
         });
-        canceledSub = SupabaseService.onTripStageUpdate.listen((ev) {
+        stageSub = SupabaseService.onTripStageUpdate.listen((ev) {
           final evId = (ev['ride_id'] ?? '').toString();
-          if ((rideId.isEmpty || evId == rideId) &&
-              ev['stage'] == 'canceled_by_passenger') {
+          if (rideId.isNotEmpty && evId != rideId) return;
+          final stage = (ev['stage'] ?? '').toString();
+          if (stage == 'canceled_by_passenger') {
             cancelWait();
+          } else if (stage == 'driver_skipped_dispatch' && myRank > 1) {
+            final skippedRank = (ev['skipped_rank'] as num?)?.toInt() ?? 0;
+            if (skippedRank == myRank - 1) {
+              cancelWait();
+              if (_isOnline && mounted && !_isDispatchDialogOpen && !_isOnActiveTrip) {
+                _handleIncomingRealRideRequest(payload);
+              }
+            }
           }
         });
         _fifoDispatchDelayTimer = Timer(Duration(seconds: delaySeconds), () {
           acceptedSub?.cancel();
-          canceledSub?.cancel();
+          stageSub?.cancel();
           if (_isOnline && mounted && !_isDispatchDialogOpen && !_isOnActiveTrip) {
             _handleIncomingRealRideRequest(payload);
           }
@@ -680,12 +726,18 @@ class _DriverMapDutyScreenState extends State<DriverMapDutyScreen>
         },
       );
       // Re-evaluate stationary dwell every 3 seconds so parked drivers inside a
-      // TODA geofence auto-join once dwellTimeSeconds elapses without needing movement.
+      // TODA geofence auto-join once dwellTimeSeconds elapses without needing movement,
+      // and periodically refresh cloud Pila ranks as a realtime fallback.
+      var dwellTick = 0;
       _pilaDwellTimer = Timer.periodic(
         const Duration(seconds: 3),
         (_) {
+          dwellTick++;
           if (_isOnline && !_isOnActiveTrip && _hasRealGpsFix && mounted) {
             _evaluateDriverPilaPresence();
+          }
+          if (_isOnline && !_isOnActiveTrip && mounted && dwellTick % 2 == 0) {
+            unawaited(_refreshLivePilaQueues());
           }
         },
       );
@@ -1001,6 +1053,25 @@ class _DriverMapDutyScreenState extends State<DriverMapDutyScreen>
                     SoundAlertService.stop();
                     _isDispatchDialogOpen = false;
                     Navigator.pop(dialogContext);
+                    if (rideId.isNotEmpty) {
+                      final termId = _activeTerminalId();
+                      final myRank = termId.isNotEmpty
+                          ? TodaQueueService.getCurrentDriverRank(
+                              termId,
+                              driverName: widget.fullName,
+                            )
+                          : 0;
+                      unawaited(
+                        SupabaseService.broadcastTripStageUpdate(
+                          stage: 'driver_skipped_dispatch',
+                          rideId: rideId,
+                          extra: {
+                            'skipped_rank': myRank,
+                            'driver_name': widget.fullName,
+                          },
+                        ),
+                      );
+                    }
                   },
                   child: Text('Skip', style: TextStyle(color: Colors.grey.shade700, fontWeight: FontWeight.w700)),
                 ),
@@ -1445,7 +1516,12 @@ class _DriverMapDutyScreenState extends State<DriverMapDutyScreen>
     );
   }
 
-  void _showDigitalPilaStatusSheet() {
+  Future<void> _showDigitalPilaStatusSheet() async {
+    try {
+      await _refreshLivePilaQueues()
+          .timeout(const Duration(milliseconds: 900));
+    } catch (_) {}
+    if (!mounted) return;
     final termId = _activeTerminalId();
     final queue = termId.isEmpty
         ? <PilaDriverUnit>[]

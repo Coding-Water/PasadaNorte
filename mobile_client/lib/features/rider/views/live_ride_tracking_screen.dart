@@ -18,6 +18,7 @@ import 'driver_voice_call_screen.dart';
 
 enum _RidePhase {
   findingDriver, // Dispatching & finding a nearby TODA driver
+  noDriverFound, // Search timed out with no driver accepting
   driverHeadingToPickup, // Driver is heading to passenger pickup location
   headingToDestination, // Passenger is on board heading to destination
   arrivedAtDestination, // Passenger has arrived at destination
@@ -32,6 +33,7 @@ class LiveRideTrackingScreen extends StatefulWidget {
   final String paymentMethod;
   final String deliveryNotes;
   final bool autoAcceptForTesting;
+  final int searchTimeoutSeconds;
 
   const LiveRideTrackingScreen({
     super.key,
@@ -43,6 +45,7 @@ class LiveRideTrackingScreen extends StatefulWidget {
     required this.paymentMethod,
     this.deliveryNotes = '',
     this.autoAcceptForTesting = false,
+    this.searchTimeoutSeconds = 60,
   });
 
   @override
@@ -554,8 +557,54 @@ class _LiveRideTrackingScreenState extends State<LiveRideTrackingScreen>
       if (widget.autoAcceptForTesting && _waitSecondsElapsed >= 3) {
         timer.cancel();
         _beginDriverApproachPhase();
+        return;
+      }
+      if (!widget.autoAcceptForTesting &&
+          _waitSecondsElapsed >= widget.searchTimeoutSeconds) {
+        timer.cancel();
+        _radarPulseController.stop();
+        unawaited(
+          SupabaseService.broadcastTripStageUpdate(
+            stage: 'canceled_by_passenger',
+            reason: 'Search timed out — no drivers available',
+            rideId: _activeRideId,
+          ),
+        );
+        setState(() {
+          _ridePhase = _RidePhase.noDriverFound;
+        });
       }
     });
+  }
+
+  void _retryDriverSearch() {
+    _dispatchTimer?.cancel();
+    _activeRideId = 'RIDE-${DateTime.now().millisecondsSinceEpoch}';
+    setState(() {
+      _waitSecondsElapsed = 0;
+      _ridePhase = _RidePhase.findingDriver;
+    });
+    _radarPulseController.repeat();
+    unawaited(
+      SupabaseService.broadcastRideRequest(
+        rideId: _activeRideId,
+        passengerName: widget.passengerName,
+        passengerPhone: _passengerPhone,
+        pickupName: widget.pickupPoint.name,
+        pickupLat: widget.pickupPoint.latitude,
+        pickupLng: widget.pickupPoint.longitude,
+        dropoffName: widget.dropoffPoint.name,
+        dropoffLat: widget.dropoffPoint.latitude,
+        dropoffLng: widget.dropoffPoint.longitude,
+        fare: widget.fareBreakdown.finalFare,
+        regularFare: widget.fareBreakdown.subtotal,
+        distanceKm: widget.fareBreakdown.distanceKm,
+        passengerCategory: widget.fareBreakdown.category.name.toUpperCase(),
+        paymentMethod: widget.paymentMethod,
+        deliveryNotes: widget.deliveryNotes,
+      ),
+    );
+    _startWaitingForAcceptance();
   }
 
   void _beginDriverApproachPhase() {
@@ -1059,14 +1108,17 @@ class _LiveRideTrackingScreenState extends State<LiveRideTrackingScreen>
   // - If still searching for a driver (_RidePhase.findingDriver), cancel immediately without asking the post-acceptance reason survey.
   // - Only ask "Why are you cancelling?" (_CancelRideReasonScreen) once a driver has already accepted the booking.
   void _openCancelRideScreen() {
-    if (_ridePhase == _RidePhase.findingDriver) {
+    if (_ridePhase == _RidePhase.findingDriver ||
+        _ridePhase == _RidePhase.noDriverFound) {
       _dispatchTimer?.cancel();
       _trackingTimer?.cancel();
-      SupabaseService.broadcastTripStageUpdate(
-        stage: 'canceled_by_passenger',
-        reason: 'Canceled search before driver acceptance',
-        rideId: _activeRideId,
-      );
+      if (_ridePhase == _RidePhase.findingDriver) {
+        SupabaseService.broadcastTripStageUpdate(
+          stage: 'canceled_by_passenger',
+          reason: 'Canceled search before driver acceptance',
+          rideId: _activeRideId,
+        );
+      }
       if (Navigator.of(context).canPop()) {
         Navigator.of(context).pop();
       }
@@ -1111,7 +1163,8 @@ class _LiveRideTrackingScreenState extends State<LiveRideTrackingScreen>
   }
 
   void _handleBackPressed() {
-    if (_ridePhase == _RidePhase.findingDriver) {
+    if (_ridePhase == _RidePhase.findingDriver ||
+        _ridePhase == _RidePhase.noDriverFound) {
       _openCancelRideScreen();
       return;
     }
@@ -1234,6 +1287,7 @@ class _LiveRideTrackingScreenState extends State<LiveRideTrackingScreen>
     // Dynamic bottom sheet height per phase
     final double bottomSheetHeight = switch (_ridePhase) {
       _RidePhase.findingDriver => 250.0,
+      _RidePhase.noDriverFound => 280.0,
       _RidePhase.driverHeadingToPickup => _isSheetExpanded ? 495.0 : 285.0,
       _RidePhase.headingToDestination => _isSheetExpanded ? 480.0 : 295.0,
       _RidePhase.arrivedAtDestination => 520.0,
@@ -1745,6 +1799,8 @@ class _LiveRideTrackingScreenState extends State<LiveRideTrackingScreen>
                       child: switch (_ridePhase) {
                         _RidePhase.findingDriver =>
                           _buildFindingNearbyDriverSheet(),
+                        _RidePhase.noDriverFound =>
+                          _buildNoDriverFoundSheet(),
                         _RidePhase.driverHeadingToPickup =>
                           _buildDriverHeadingSheet(isDelivery: isDelivery),
                         _RidePhase.headingToDestination =>
@@ -1999,6 +2055,7 @@ class _LiveRideTrackingScreenState extends State<LiveRideTrackingScreen>
 
   // "Finding you a nearby driver..." Bottom Sheet
   Widget _buildFindingNearbyDriverSheet() {
+    final remaining = max(0, widget.searchTimeoutSeconds - _waitSecondsElapsed);
     return Padding(
       padding: const EdgeInsets.fromLTRB(24, 12, 24, 20),
       child: Column(
@@ -2025,7 +2082,7 @@ class _LiveRideTrackingScreenState extends State<LiveRideTrackingScreen>
           ),
           const SizedBox(height: 8),
           Text(
-            'The driver will pick you up as soon as possible after they confirm your order.',
+            'Checking nearby drivers (${remaining}s)... The driver will pick you up once confirmed.',
             textAlign: TextAlign.center,
             style: TextStyle(
               fontSize: 13.5,
@@ -2058,6 +2115,112 @@ class _LiveRideTrackingScreenState extends State<LiveRideTrackingScreen>
                 ),
               ),
             ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  // "No drivers available right now" Bottom Sheet (shown when search times out)
+  Widget _buildNoDriverFoundSheet() {
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(24, 12, 24, 20),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Container(
+            width: 40,
+            height: 4,
+            decoration: BoxDecoration(
+              color: Colors.grey.shade300,
+              borderRadius: BorderRadius.circular(10),
+            ),
+          ),
+          const SizedBox(height: 16),
+          Container(
+            padding: const EdgeInsets.all(12),
+            decoration: const BoxDecoration(
+              color: Color(0xFFFEF2F2),
+              shape: BoxShape.circle,
+            ),
+            child: const Icon(
+              Icons.directions_bike_outlined,
+              color: AppTheme.cancelRed,
+              size: 28,
+            ),
+          ),
+          const SizedBox(height: 12),
+          const Text(
+            'No drivers available right now',
+            textAlign: TextAlign.center,
+            style: TextStyle(
+              fontSize: 19,
+              fontWeight: FontWeight.w800,
+              color: AppTheme.primarySlate,
+              letterSpacing: -0.3,
+            ),
+          ),
+          const SizedBox(height: 6),
+          Text(
+            'Nearby drivers are currently busy or did not accept your request. Please try again.',
+            textAlign: TextAlign.center,
+            style: TextStyle(
+              fontSize: 13.5,
+              color: Colors.grey.shade600,
+              height: 1.4,
+            ),
+          ),
+          const SizedBox(height: 18),
+          Row(
+            children: [
+              Expanded(
+                child: SizedBox(
+                  height: 50,
+                  child: OutlinedButton(
+                    onPressed: _openCancelRideScreen,
+                    style: OutlinedButton.styleFrom(
+                      foregroundColor: AppTheme.primarySlate,
+                      side: BorderSide(color: Colors.grey.shade300, width: 1.5),
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(30),
+                      ),
+                    ),
+                    child: const Text(
+                      'Go Back',
+                      style: TextStyle(
+                        fontSize: 14.5,
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                flex: 2,
+                child: SizedBox(
+                  height: 50,
+                  child: ElevatedButton(
+                    onPressed: _retryDriverSearch,
+                    style: ElevatedButton.styleFrom(
+                      backgroundColor: AppTheme.accentEmerald,
+                      foregroundColor: Colors.white,
+                      elevation: 0,
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(30),
+                      ),
+                    ),
+                    child: const Text(
+                      'Try Again',
+                      style: TextStyle(
+                        fontSize: 15,
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            ],
           ),
         ],
       ),
