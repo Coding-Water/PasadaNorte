@@ -67,6 +67,9 @@ class _FaceScanScreenState extends State<FaceScanScreen>
   FaceDetector? _faceDetector;
   bool _useLiveCamera = false;
   bool _isProcessingFrame = false;
+  bool _sawCenterBeforeTurns = false;
+  int _stepHoldFrames = 0;
+  int _eyesOpenFrames = 0;
   bool _sawEyesOpenBeforeBlink = false;
   bool _sawBlinkClosed = false;
   bool _firstTiltPositive = true;
@@ -196,6 +199,9 @@ class _FaceScanScreenState extends State<FaceScanScreen>
         _livenessStep = _LivenessStep.tiltLeft;
         _isScanning = false;
         _result = null;
+        _sawCenterBeforeTurns = false;
+        _stepHoldFrames = 0;
+        _eyesOpenFrames = 0;
         _sawEyesOpenBeforeBlink = false;
         _sawBlinkClosed = false;
         _liveFeedbackHint = 'Keep your face inside the oval frame';
@@ -306,10 +312,14 @@ class _FaceScanScreenState extends State<FaceScanScreen>
     if (!mounted || _livenessStep == _LivenessStep.completed) return;
 
     if (faces.isEmpty) {
+      _stepHoldFrames = 0;
+      _eyesOpenFrames = 0;
       setState(() => _liveFeedbackHint = 'Position your face inside the oval frame');
       return;
     }
     if (faces.length > 1) {
+      _stepHoldFrames = 0;
+      _eyesOpenFrames = 0;
       setState(() => _liveFeedbackHint = 'Only one face should be in the frame');
       return;
     }
@@ -320,66 +330,106 @@ class _FaceScanScreenState extends State<FaceScanScreen>
     final leftEye = face.leftEyeOpenProbability;
     final rightEye = face.rightEyeOpenProbability;
 
+    // Reject tilted-phone frames so tilting the phone never fakes a head turn.
+    if (roll.abs() > 20.0) {
+      _stepHoldFrames = 0;
+      setState(() => _liveFeedbackHint = 'Hold your phone upright and face forward');
+      return;
+    }
+
+    // Require 2 consecutive steady frames (1 frame if using slower photo-polling fallback).
+    final int requiredHoldFrames = _usingPhotoPollingFallback ? 1 : 2;
+
     if (_livenessStep == _LivenessStep.tiltLeft) {
-      if (yaw.abs() > 10.0 || roll.abs() > 9.0) {
-        _firstTiltPositive = (yaw.abs() >= roll.abs() ? yaw : roll) >= 0;
-        setState(() {
-          _livenessStep = _LivenessStep.tiltRight;
-          _liveFeedbackHint = 'Great! Now tilt your head the other way';
-        });
-        _animateProgressTo(0.12, 0.45);
+      if (!_sawCenterBeforeTurns) {
+        if (yaw.abs() <= 10.0) {
+          _sawCenterBeforeTurns = true;
+          _stepHoldFrames = 0;
+          setState(() => _liveFeedbackHint = 'Slowly turn your head left');
+        } else {
+          setState(() => _liveFeedbackHint = 'Look straight at the camera first');
+        }
+        return;
+      }
+
+      if (yaw.abs() >= 18.0) {
+        _stepHoldFrames++;
+        if (_stepHoldFrames >= requiredHoldFrames) {
+          _firstTiltPositive = yaw >= 0;
+          _stepHoldFrames = 0;
+          setState(() {
+            _livenessStep = _LivenessStep.tiltRight;
+            _liveFeedbackHint = 'Great! Now turn your head the other way';
+          });
+          _animateProgressTo(0.12, 0.45);
+        }
       } else {
-        setState(() => _liveFeedbackHint = 'Slowly tilt your head left');
+        _stepHoldFrames = 0;
+        setState(() => _liveFeedbackHint = 'Slowly turn your head left');
       }
       return;
     }
 
     if (_livenessStep == _LivenessStep.tiltRight) {
-      final tiltedOpposite = _firstTiltPositive
-          ? (yaw < -10.0 || roll < -9.0)
-          : (yaw > 10.0 || roll > 9.0);
-      if (tiltedOpposite) {
-        setState(() {
-          _livenessStep = _LivenessStep.blinkOnce;
-          _sawEyesOpenBeforeBlink = false;
-          _sawBlinkClosed = false;
-          _liveFeedbackHint = 'Look straight ahead and blink once';
-        });
-        _animateProgressTo(0.45, 0.78);
+      final turnedOpposite = _firstTiltPositive ? (yaw <= -18.0) : (yaw >= 18.0);
+      if (turnedOpposite) {
+        _stepHoldFrames++;
+        if (_stepHoldFrames >= requiredHoldFrames) {
+          _stepHoldFrames = 0;
+          _eyesOpenFrames = 0;
+          setState(() {
+            _livenessStep = _LivenessStep.blinkOnce;
+            _sawEyesOpenBeforeBlink = false;
+            _sawBlinkClosed = false;
+            _liveFeedbackHint = 'Look straight ahead and blink once';
+          });
+          _animateProgressTo(0.45, 0.78);
+        }
       } else {
-        setState(() => _liveFeedbackHint = 'Slowly tilt your head right');
+        _stepHoldFrames = 0;
+        setState(() => _liveFeedbackHint = 'Slowly turn your head right');
       }
       return;
     }
 
     if (_livenessStep == _LivenessStep.blinkOnce) {
-      if (yaw.abs() > 20.0) {
+      if (yaw.abs() > 12.0) {
+        _eyesOpenFrames = 0;
         setState(() => _liveFeedbackHint = 'Face straight ahead to blink');
         return;
       }
       if (leftEye == null || rightEye == null) return;
 
-      if (!_sawEyesOpenBeforeBlink && leftEye > 0.55 && rightEye > 0.55) {
-        _sawEyesOpenBeforeBlink = true;
-        setState(() => _liveFeedbackHint = 'Now blink once');
+      if (!_sawEyesOpenBeforeBlink) {
+        if (leftEye > 0.72 && rightEye > 0.72) {
+          _eyesOpenFrames++;
+          if (_eyesOpenFrames >= requiredHoldFrames) {
+            _sawEyesOpenBeforeBlink = true;
+            setState(() => _liveFeedbackHint = 'Now blink once clearly');
+          }
+        } else {
+          _eyesOpenFrames = 0;
+        }
         return;
       }
 
-      if (_sawEyesOpenBeforeBlink &&
-          !_sawBlinkClosed &&
-          leftEye < 0.38 &&
-          rightEye < 0.38) {
-        _sawBlinkClosed = true;
+      if (!_sawBlinkClosed) {
+        if (leftEye < 0.22 && rightEye < 0.22) {
+          _sawBlinkClosed = true;
+        }
         return;
       }
 
-      if (_sawBlinkClosed && leftEye > 0.50 && rightEye > 0.50) {
+      if (_sawBlinkClosed && leftEye > 0.65 && rightEye > 0.65) {
         _photoPollingTimer?.cancel();
         setState(() {
           _livenessStep = _LivenessStep.completed;
           _liveFeedbackHint = 'Capturing selfie...';
         });
         _animateProgressTo(0.78, 1.0);
+        // Brief pause after blink reopen so the captured selfie is sharp.
+        await Future<void>.delayed(const Duration(milliseconds: 300));
+        if (!mounted) return;
         if (capturedPhotoPath != null) {
           await _startFaceVerification(
             skipPermissionCheck: true,
