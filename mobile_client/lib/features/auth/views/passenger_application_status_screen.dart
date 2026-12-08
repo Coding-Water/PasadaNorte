@@ -283,8 +283,9 @@ class _PassengerApplicationStatusScreenState
     final mentionsId = noteLower.contains('submitted id') ||
         noteLower.contains('valid id') ||
         noteLower.contains('government id');
-    final mentionsFace =
-        noteLower.contains('face') || noteLower.contains('bio scan');
+    final mentionsFace = noteLower.contains('face') ||
+        noteLower.contains('bio scan') ||
+        noteLower.contains('selfie');
     final showBothResubmit = !mentionsId && !mentionsFace;
 
     return PopScope(

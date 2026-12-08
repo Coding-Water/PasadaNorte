@@ -1286,10 +1286,10 @@ class _LiveRideTrackingScreenState extends State<LiveRideTrackingScreen>
 
     // Dynamic bottom sheet height per phase
     final double bottomSheetHeight = switch (_ridePhase) {
-      _RidePhase.findingDriver => 250.0,
-      _RidePhase.noDriverFound => 280.0,
-      _RidePhase.driverHeadingToPickup => _isSheetExpanded ? 495.0 : 285.0,
-      _RidePhase.headingToDestination => _isSheetExpanded ? 480.0 : 295.0,
+      _RidePhase.findingDriver => 245.0,
+      _RidePhase.noDriverFound => 275.0,
+      _RidePhase.driverHeadingToPickup => _isSheetExpanded ? 495.0 : 265.0,
+      _RidePhase.headingToDestination => _isSheetExpanded ? 480.0 : 275.0,
       _RidePhase.arrivedAtDestination => 520.0,
     };
 

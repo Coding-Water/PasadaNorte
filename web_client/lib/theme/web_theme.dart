@@ -53,6 +53,24 @@ class WebTheme {
         brightness: Brightness.light,
       ),
       dividerColor: borderSubtle,
+      cardTheme: CardThemeData(
+        color: surfaceCard,
+        elevation: 0,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(14),
+          side: const BorderSide(color: borderSubtle),
+        ),
+      ),
+      dataTableTheme: DataTableThemeData(
+        headingRowColor: WidgetStateProperty.all(surfaceCanvas),
+        dataRowColor: WidgetStateProperty.resolveWith((states) {
+          if (states.contains(WidgetState.hovered)) {
+            return brandMintSurface.withValues(alpha: 0.45);
+          }
+          return Colors.transparent;
+        }),
+        dataRowCursor: WidgetStateProperty.all(SystemMouseCursors.click),
+      ),
     );
   }
 
@@ -69,6 +87,24 @@ class WebTheme {
         brightness: Brightness.dark,
       ),
       dividerColor: darkBorder,
+      cardTheme: CardThemeData(
+        color: darkCard,
+        elevation: 0,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(14),
+          side: const BorderSide(color: darkBorder),
+        ),
+      ),
+      dataTableTheme: DataTableThemeData(
+        headingRowColor: WidgetStateProperty.all(darkCanvas),
+        dataRowColor: WidgetStateProperty.resolveWith((states) {
+          if (states.contains(WidgetState.hovered)) {
+            return darkBorder.withValues(alpha: 0.6);
+          }
+          return Colors.transparent;
+        }),
+        dataRowCursor: WidgetStateProperty.all(SystemMouseCursors.click),
+      ),
     );
   }
 }

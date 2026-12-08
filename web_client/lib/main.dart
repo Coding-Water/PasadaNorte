@@ -572,10 +572,10 @@ class _WebAdminDashboardState extends State<WebAdminDashboard> {
   final Map<String, Map<String, String>> _docReviewReasons = {};
 
   static const List<String> _resubmitReasonOptions = [
-    'Blurry or unreadable photo/scan',
+    'Photo is blurry — please upload a clearer copy',
     'Document is expired or invalid',
-    'Selfie is not on a plain white background / wearing accessories or mask',
-    '1:1 Face Bio Scan unclear - redo live face scan',
+    'Selfie needs good lighting without masks or sunglasses',
+    'Selfie face verification unclear — please retake',
     '1:1 Face Bio Scan needs manual verification',
     'Cropped or missing document details',
     'Wrong file or mismatched document uploaded',
@@ -3134,15 +3134,9 @@ class _WebAdminDashboardState extends State<WebAdminDashboard> {
                       )
                     : null,
               ),
-              _buildSidebarItem(
-                  Icons.format_list_numbered_rounded, 'Pila Queue',
-                  collapsed: collapsed, inDrawer: inDrawer),
               const SizedBox(height: 12),
               if (!collapsed)
                 _buildSidebarSectionLabel('OPERATIONS'),
-              _buildSidebarItem(
-                  Icons.trending_up_rounded, 'Demand Forecast',
-                  collapsed: collapsed, inDrawer: inDrawer),
               _buildSidebarItem(
                   Icons.map_outlined, 'Zone Map & Heatmap',
                   collapsed: collapsed, inDrawer: inDrawer),
@@ -3157,9 +3151,6 @@ class _WebAdminDashboardState extends State<WebAdminDashboard> {
               const SizedBox(height: 12),
               if (!collapsed)
                 _buildSidebarSectionLabel('MANAGEMENT'),
-              _buildSidebarItem(
-                  Icons.people_outline_rounded, 'Directory & Drivers',
-                  collapsed: collapsed, inDrawer: inDrawer),
               _buildSidebarItem(
                 Icons.how_to_reg_outlined,
                 'Driver Applications',

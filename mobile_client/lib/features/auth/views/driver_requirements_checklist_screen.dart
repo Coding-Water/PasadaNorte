@@ -87,6 +87,46 @@ class DriverRequirementsChecklistScreen extends StatelessWidget {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
+                    // 4-step registration overview bar
+                    Row(
+                      children: [
+                        for (final step in const [
+                          (1, 'Info'),
+                          (2, 'Vehicle'),
+                          (3, 'Docs'),
+                          (4, 'Selfie'),
+                        ])
+                          Expanded(
+                            child: Container(
+                              margin: EdgeInsets.only(right: step.$1 < 4 ? 6 : 0),
+                              padding: const EdgeInsets.symmetric(vertical: 6),
+                              decoration: BoxDecoration(
+                                color: step.$1 == 1
+                                    ? AppTheme.accentEmeraldLight
+                                    : const Color(0xFFF8FAFC),
+                                borderRadius: BorderRadius.circular(10),
+                                border: Border.all(
+                                  color: step.$1 == 1
+                                      ? AppTheme.accentEmerald
+                                      : Colors.grey.shade200,
+                                ),
+                              ),
+                              child: Text(
+                                '${step.$1}. ${step.$2}',
+                                textAlign: TextAlign.center,
+                                style: TextStyle(
+                                  fontSize: 11,
+                                  fontWeight: FontWeight.w700,
+                                  color: step.$1 == 1
+                                      ? AppTheme.accentEmeraldDark
+                                      : Colors.grey.shade600,
+                                ),
+                              ),
+                            ),
+                          ),
+                      ],
+                    ),
+                    const SizedBox(height: 16),
                     const Text(
                       'Please read carefully before proceeding',
                       style: TextStyle(

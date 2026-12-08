@@ -92,7 +92,6 @@ class _BillSummaryCheckoutScreenState extends State<BillSummaryCheckoutScreen> {
   Widget build(BuildContext context) {
     final fb = widget.fareBreakdown;
     final isDelivery = fb.tripType == TripType.pabiliPadala;
-    final cfg = FareCalculatorService.activeConfig;
 
     return Scaffold(
       appBar: AppBar(
@@ -244,37 +243,28 @@ class _BillSummaryCheckoutScreenState extends State<BillSummaryCheckoutScreen> {
                   child: Column(
                     children: [
                       _buildBillRow(
-                        'Verified Account Fare Tier',
-                        '${fb.category.name.toUpperCase()} (Locked at Registration)',
+                        'Passenger Tier',
+                        fb.category.name.toUpperCase(),
                         isBold: true,
                       ),
                       const SizedBox(height: 8),
                       _buildBillRow(
-                        'Base First ${fb.baseDistanceKm.toStringAsFixed(1)} km Rate',
+                        'Base Fare (First ${fb.baseDistanceKm.toStringAsFixed(1)} km)',
                         '₱${fb.baseFare.toStringAsFixed(2)}',
                       ),
                       const SizedBox(height: 8),
                       _buildBillRow(
-                        fb.isInterMunicipality
-                            ? 'Succeeding Distance (+₱${cfg.succeedingKmRate.toStringAsFixed(0)}/km 2nd–4th km; +₱${cfg.fifthKmOnwardRate.toStringAsFixed(0)}/km 5th–${cfg.intraCityThresholdKm.toStringAsFixed(0)}th km; +₱${cfg.interMunicipalityKmRate.toStringAsFixed(0)}/km >${cfg.intraCityThresholdKm.toStringAsFixed(0)} km)'
-                            : 'Succeeding Distance (+₱${cfg.succeedingKmRate.toStringAsFixed(0)}/km 2nd–4th km; +₱${cfg.fifthKmOnwardRate.toStringAsFixed(0)}/km 5th+ km)',
+                        'Distance Fare (${fb.distanceKm.toStringAsFixed(1)} km total)',
                         '₱${fb.distanceFare.toStringAsFixed(2)}',
                       ),
                       if (fb.discountAmount > 0) ...[
                         const SizedBox(height: 8),
                         _buildBillRow(
-                          'Verified Municipal Discount (Flat ₱${(cfg.regularFirstKmFare - cfg.discountedFirstKmFare).toStringAsFixed(2)} Ord. 2023-005)',
+                          '${fb.category.name.toUpperCase()} Discount',
                           '-₱${fb.discountAmount.toStringAsFixed(2)}',
                           valueColor: AppTheme.accentEmerald,
                           isBold: true,
                         ),
-                        if (fb.platformDiscountShare > 0) ...[
-                          const SizedBox(height: 4),
-                          _buildBillRow(
-                            'LTFRB MC 2025-10 50%-50% Schema Accounting',
-                            'TNC ₱${fb.platformDiscountShare.toStringAsFixed(2)} / Operator ₱${fb.operatorDiscountShare.toStringAsFixed(2)}',
-                          ),
-                        ],
                       ],
                       if (isDelivery) ...[
                         const SizedBox(height: 8),

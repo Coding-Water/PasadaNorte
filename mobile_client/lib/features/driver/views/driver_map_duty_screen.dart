@@ -2405,9 +2405,24 @@ class _DriverMapDutyScreenState extends State<DriverMapDutyScreen>
                           driverName: widget.fullName,
                         );
                   final isDriverInQueue = currentDynamicRank > 0;
-                  final String pilaLabel = isDriverInQueue
-                      ? 'Pila #$currentDynamicRank - ${DriverStatsService.todaAssociation}'
-                      : 'Not in Pila • Outside Bay';
+                  String pilaLabel;
+                  if (isDriverInQueue) {
+                    pilaLabel =
+                        'Pila #$currentDynamicRank - ${DriverStatsService.todaAssociation}';
+                  } else if (!_isOnline) {
+                    pilaLabel = 'Go online to join a Pila';
+                  } else if (TodaQueueService.laoagTerminals.isNotEmpty) {
+                    final nearest = TodaQueueService.findNearestTerminal(
+                      _driverLocation.latitude,
+                      _driverLocation.longitude,
+                    );
+                    final distM = nearest.distanceMeters.round();
+                    pilaLabel = distM < 1000
+                        ? '${distM}m from ${nearest.terminal.todaCode}'
+                        : '${(distM / 1000).toStringAsFixed(1)}km from ${nearest.terminal.todaCode}';
+                  } else {
+                    pilaLabel = 'Not in Pila • Outside Bay';
+                  }
 
                   return Row(
                     children: [

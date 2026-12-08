@@ -3202,11 +3202,15 @@ class _SlideToConfirmWidgetState extends State<_SlideToConfirmWidget> {
               constraints: const BoxConstraints(minHeight: 56),
               height: 60,
               decoration: BoxDecoration(
-                color: AppTheme.accentEmerald,
+                color: AppTheme.accentEmeraldDark,
                 borderRadius: BorderRadius.circular(30),
+                border: Border.all(
+                  color: AppTheme.accentEmerald,
+                  width: 1.5,
+                ),
                 boxShadow: [
                   BoxShadow(
-                    color: AppTheme.accentEmerald.withValues(alpha: 0.28),
+                    color: AppTheme.accentEmeraldDark.withValues(alpha: 0.32),
                     blurRadius: 12,
                     offset: const Offset(0, 4),
                   ),
@@ -3224,8 +3228,8 @@ class _SlideToConfirmWidgetState extends State<_SlideToConfirmWidget> {
                         overflow: TextOverflow.ellipsis,
                         style: const TextStyle(
                           color: Colors.white,
-                          fontSize: 13,
-                          fontWeight: FontWeight.w800,
+                          fontSize: 14.5,
+                          fontWeight: FontWeight.w900,
                           letterSpacing: 0.5,
                         ),
                       ),

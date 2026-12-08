@@ -368,7 +368,7 @@ class _RiderMapBookingScreenState extends State<RiderMapBookingScreen> {
     final double bottomSheetHeight = bottomInset +
         152.0 +
         (isDelivery ? 54.0 : 0.0) +
-        (hasDestination ? 124.0 : 0.0);
+        (hasDestination ? 124.0 : 44.0);
 
     return Scaffold(
       body: Stack(
@@ -680,6 +680,58 @@ class _RiderMapBookingScreenState extends State<RiderMapBookingScreen> {
                         ),
                       ),
                     ),
+
+                    // Quick one-tap Laoag landmark chips when no destination is chosen yet
+                    if (!hasDestination) ...[
+                      const SizedBox(height: 10),
+                      SizedBox(
+                        height: 34,
+                        child: ListView(
+                          scrollDirection: Axis.horizontal,
+                          children: [
+                            for (final spot in const [
+                              ('Public Market', 18.1960, 120.5936),
+                              ('Sinking Bell Tower', 18.1977, 120.5934),
+                              ('Robinsons Ilocos', 18.1872, 120.5924),
+                              ('MMSU Campus', 18.1945, 120.5880),
+                              ('Provincial Hospital', 18.1989, 120.5973),
+                            ])
+                              Padding(
+                                padding: const EdgeInsets.only(right: 8),
+                                child: ActionChip(
+                                  avatar: const Icon(
+                                    Icons.place_outlined,
+                                    size: 15,
+                                    color: AppTheme.accentEmerald,
+                                  ),
+                                  label: Text(
+                                    spot.$1,
+                                    style: const TextStyle(
+                                      fontSize: 12,
+                                      fontWeight: FontWeight.w600,
+                                      color: AppTheme.primarySlate,
+                                    ),
+                                  ),
+                                  backgroundColor: const Color(0xFFF8FAFC),
+                                  side: BorderSide(color: Colors.grey.shade300),
+                                  visualDensity: VisualDensity.compact,
+                                  onPressed: () {
+                                    setState(() {
+                                      _dropoffPoint = LocationPoint(
+                                        name: '${spot.$1}, Laoag City',
+                                        latitude: spot.$2,
+                                        longitude: spot.$3,
+                                        zoneCode: 'LAOAG',
+                                      );
+                                    });
+                                    _updateRouteAndFare();
+                                  },
+                                ),
+                              ),
+                          ],
+                        ),
+                      ),
+                    ],
 
                     if (isDelivery) ...[
                       const SizedBox(height: 10),

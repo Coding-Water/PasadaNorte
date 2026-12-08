@@ -102,7 +102,7 @@ void main() {
 
       expect(find.text('Offline • Tap to go online'), findsOneWidget);
       expect(find.text('Online'), findsNothing);
-      expect(find.text('Not in Pila • Outside Bay'), findsOneWidget);
+      expect(find.text('Go online to join a Pila'), findsOneWidget);
       expect(find.textContaining('Pila #1'), findsNothing);
     });
   });

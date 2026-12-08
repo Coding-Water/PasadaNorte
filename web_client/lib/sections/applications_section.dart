@@ -524,7 +524,7 @@ extension _ApplicationsSection on _WebAdminDashboardState {
                               app: app,
                               appKey: appKey,
                               columnKey: 'face_bio_scan',
-                              title: '1:1 Face Bio Scan',
+                              title: 'Selfie Face Verification',
                               detail: faceDetail,
                               isAvailable: true,
                               onView: () => _showFaceBioScanDialog(
@@ -1083,7 +1083,7 @@ extension _ApplicationsSection on _WebAdminDashboardState {
       if (isFitToWorkMandatory)
         ('fit_to_work_cert_url', 'Fit-to-Work Medical Certificate'),
       ('profile_photo_url', 'Selfie / Profile Photo'),
-      ('face_bio_scan', '1:1 Face Bio Scan'),
+      ('face_bio_scan', 'Selfie Face Verification'),
       ('or_photo_url', 'LTO Official Receipt (OR)'),
       ('cr_photo_url', 'LTO Certificate of Registration (CR)'),
       if (!isOwned) ...[
@@ -1624,7 +1624,7 @@ extension _ApplicationsSection on _WebAdminDashboardState {
         ),
         const SizedBox(height: 6),
         Text(
-          'Review passenger submitted ID and 1:1 Face Bio Scan (target turnaround: 1 hour or less). Profile photos may be real photos or illustration avatars.',
+          'Review passenger ID and selfie verification (target: under 1 hour).',
           style: TextStyle(fontSize: 13.5, color: Colors.grey.shade600),
         ),
         const SizedBox(height: 20),
@@ -1981,7 +1981,7 @@ extension _ApplicationsSection on _WebAdminDashboardState {
                       app: pax,
                       appKey: paxKey,
                       columnKey: 'face_bio_scan',
-                      title: '1:1 Face Bio Scan',
+                      title: 'Selfie Face Verification',
                       detail: faceDetail,
                       isAvailable: true,
                       onView: () => _showFaceBioScanDialog(
@@ -2180,12 +2180,12 @@ extension _ApplicationsSection on _WebAdminDashboardState {
     }
     if (_getDocReviewState(paxKey, 'face_bio_scan') == 'resubmit') {
       final r = _docReviewReasons[paxKey]?['face_bio_scan'] ??
-          'Face bio scan did not match ID photo';
-      reasons.add('• 1:1 Face Bio Scan: $r');
+          'Selfie did not match ID photo — please retake in good lighting';
+      reasons.add('• Selfie Face Verification: $r');
     }
     final combinedNote = reasons.isNotEmpty
         ? reasons.join('\n')
-        : 'Admin requested resubmission of ID or 1:1 Face Bio Scan.';
+        : 'Please re-upload your ID or retake your selfie verification.';
 
     try {
       await Supabase.instance.client.from('users').update({
@@ -2219,7 +2219,7 @@ extension _ApplicationsSection on _WebAdminDashboardState {
     final presets = <String>[
       'Suspicious or tampered ID document',
       'Fake or fabricated identity details',
-      '1:1 Face Bio Scan does not match submitted ID',
+      'Selfie does not match submitted ID',
       'Duplicate or fraudulent account activity',
       'Other (Specify reason)',
     ];
@@ -2552,7 +2552,7 @@ extension _ApplicationsSection on _WebAdminDashboardState {
             const SizedBox(width: 8),
             Expanded(
               child: Text(
-                '1:1 Face Bio Scan Inspection ($roleLabel)',
+                'Selfie Verification ($roleLabel)',
                 style: const TextStyle(fontSize: 15, fontWeight: FontWeight.bold),
               ),
             ),

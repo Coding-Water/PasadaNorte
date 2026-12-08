@@ -1594,7 +1594,7 @@ class _FaqScreenState extends State<_FaqScreen> {
       'category': 'General',
       'q': 'How are tricycle fares calculated?',
       'a':
-          'Fares follow Laoag City Ordinance No. 2023-005 based on road distance and your verified passenger tier (Regular, Student, or Senior Citizen / PWD).',
+          'Fares follow official Laoag City tricycle rates based on road distance and your account tier (Regular, Student, or Senior / PWD).',
     },
     {
       'category': 'Account',
@@ -1618,7 +1618,7 @@ class _FaqScreenState extends State<_FaqScreen> {
       'category': 'Ride',
       'q': 'Is my ride tracked for safety?',
       'a':
-          'Yes. Every active PasadaNorte trip shares live GPS telemetry with the Laoag City MINC & TODA command desk and includes emergency SOS support.',
+          'Yes. Every active PasadaNorte trip is tracked live on the map and includes a quick emergency SOS button.',
     },
   ];
 
