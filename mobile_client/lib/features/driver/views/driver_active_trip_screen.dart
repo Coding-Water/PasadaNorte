@@ -114,7 +114,6 @@ class _DriverActiveTripScreenState extends State<DriverActiveTripScreen>
   Timer? _autoFollowResumeTimer;
   bool _isOffRoute = false;
   bool _isRerouting = false;
-  String _rerouteBannerMessage = '';
   // Driver live GPS position
   late LatLng _currentDriverLocation;
   List<LatLng> _currentRoutePolyline = [];
@@ -498,7 +497,6 @@ class _DriverActiveTripScreenState extends State<DriverActiveTripScreen>
     setState(() {
       _isRerouting = true;
       _isOffRoute = true;
-      _rerouteBannerMessage = '⚠️ DETOUR DETECTED ($reason) • Auto-Rerouting...';
     });
 
     final destination = _currentStage == DriverTripStage.enRouteToPickup
@@ -519,12 +517,22 @@ class _DriverActiveTripScreenState extends State<DriverActiveTripScreen>
           _currentPolylineIndex = 0;
           _isRerouting = false;
           _isOffRoute = false;
-          _rerouteBannerMessage = '✓ Route Recalculated (${newRoute.distanceKm} km via alternate Laoag street)';
         });
+        // Sync recalculated route to the passenger's live map immediately.
+        unawaited(
+          SupabaseService.broadcastTripStageUpdate(
+            stage: 'driver_route_updated',
+            rideId: widget.rideId,
+            driverName: widget.driverName,
+            extra: {
+              'for_stage': _currentStage.name,
+              'polyline': newRoute.polylinePoints
+                  .map((p) => [p.latitude, p.longitude])
+                  .toList(),
+            },
+          ),
+        );
         _startNavigationDrive();
-        Future.delayed(const Duration(seconds: 4), () {
-          if (mounted) setState(() => _rerouteBannerMessage = '');
-        });
         return;
       }
     } catch (_) {}
@@ -533,12 +541,8 @@ class _DriverActiveTripScreenState extends State<DriverActiveTripScreen>
       setState(() {
         _isRerouting = false;
         _isOffRoute = false;
-        _rerouteBannerMessage = '✓ Continuing navigation along alternate road';
       });
       _startNavigationDrive();
-      Future.delayed(const Duration(seconds: 4), () {
-        if (mounted) setState(() => _rerouteBannerMessage = '');
-      });
     }
   }
 
@@ -1657,17 +1661,9 @@ class _DriverActiveTripScreenState extends State<DriverActiveTripScreen>
   void _startReturnToPilaRoute() async {
     final targetTerminal = _getReturnTerminal();
 
-    final distInitialKm = LocationService.calculateDistanceInKm(
-      _currentDriverLocation.latitude,
-      _currentDriverLocation.longitude,
-      targetTerminal.centerPoint.latitude,
-      targetTerminal.centerPoint.longitude,
-    );
-
     setState(() {
       _currentStage = DriverTripStage.returningToPila;
       _returnTerminal = targetTerminal;
-      _rerouteBannerMessage = '📍 Returning to ${targetTerminal.name} (${distInitialKm.toStringAsFixed(2)} km)';
       _isAutoFollowLocked = true;
     });
 
@@ -2284,7 +2280,7 @@ class _DriverActiveTripScreenState extends State<DriverActiveTripScreen>
                                   Text(
                                     _currentStage == DriverTripStage.returningToPila
                                         ? 'Trip Completed • Originating Return'
-                                        : 'Zone 1 • J. P. Rizal St • Public Market TODA Station',
+                                        : 'Pickup Location',
                                     style: TextStyle(color: Colors.grey.shade600, fontSize: 11),
                                   ),
                                 ],
@@ -2337,7 +2333,7 @@ class _DriverActiveTripScreenState extends State<DriverActiveTripScreen>
                                   Text(
                                     _currentStage == DriverTripStage.returningToPila
                                         ? 'Official TODA Terminal • Auto-queuing Geofence (25m)'
-                                        : 'Zone 2 • P. Gomez St • CTE/CIT • ${widget.distanceKm.toStringAsFixed(2)} km',
+                                        : 'Dropoff • ${widget.distanceKm.toStringAsFixed(2)} km',
                                     style: TextStyle(color: Colors.grey.shade600, fontSize: 11),
                                   ),
                                 ],
@@ -2350,31 +2346,6 @@ class _DriverActiveTripScreenState extends State<DriverActiveTripScreen>
                   ),
 
                   const SizedBox(height: 8),
-
-                  // Temporary Detour / Recalculating Notice (Only when actively rerouting)
-                  if (_rerouteBannerMessage.isNotEmpty)
-                    Container(
-                      margin: const EdgeInsets.only(bottom: 8),
-                      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
-                      decoration: BoxDecoration(
-                        color: Colors.amber.shade900,
-                        borderRadius: BorderRadius.circular(14),
-                        boxShadow: const [BoxShadow(color: Colors.black26, blurRadius: 8)],
-                      ),
-                      child: Row(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          const Icon(Icons.alt_route_rounded, color: Colors.white, size: 16),
-                          const SizedBox(width: 8),
-                          Flexible(
-                            child: Text(
-                              _rerouteBannerMessage,
-                              style: const TextStyle(color: Colors.white, fontSize: 12, fontWeight: FontWeight.w800),
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
 
                   // Floating Quick Controls (Top Bar)
                   Row(

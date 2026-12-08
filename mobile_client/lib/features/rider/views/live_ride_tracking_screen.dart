@@ -106,6 +106,8 @@ class _LiveRideTrackingScreenState extends State<LiveRideTrackingScreen>
   final Set<String> _selectedLowRatingReasons = <String>{};
   bool _showLowRatingError = false;
   bool _isCameraAutoFollowEnabled = true;
+  bool _isRefreshingPassengerRoute = false;
+  DateTime? _lastPassengerRerouteAt;
   String _passengerPhone = '';
 
   // Verified Driver & Vehicle Documentation Data (populated live from ride_accepted)
@@ -280,11 +282,35 @@ class _LiveRideTrackingScreenState extends State<LiveRideTrackingScreen>
           SystemNotificationService.showDriverArrivedNotification(
             driverName: _matchedDriver['name'] ?? 'Assigned Driver',
             pickupLocation: widget.pickupPoint.name,
+            plateNumber: _matchedDriver['plateNumber'] ?? _matchedDriver['bodyNumber'],
           );
         } else if (stage == 'inTransitToDropoff') {
           _isDriverArrivedAtPickup = false;
           if (_ridePhase != _RidePhase.headingToDestination) {
             _beginHeadingToDestinationPhase();
+          }
+        } else if (stage == 'driver_route_updated') {
+          final rawPoly = payload['polyline'];
+          if (rawPoly is List && rawPoly.length >= 2) {
+            final parsed = <LatLng>[];
+            for (final pt in rawPoly) {
+              if (pt is List && pt.length >= 2 && pt[0] is num && pt[1] is num) {
+                parsed.add(LatLng((pt[0] as num).toDouble(), (pt[1] as num).toDouble()));
+              }
+            }
+            if (parsed.length >= 2 && mounted) {
+              final forStage = (payload['for_stage'] ?? '').toString();
+              setState(() {
+                if (forStage == 'enRouteToPickup' ||
+                    _ridePhase == _RidePhase.driverHeadingToPickup) {
+                  _tricycleApproachPath = parsed;
+                  _currentApproachIndex = 0;
+                } else {
+                  _destinationRoutePath = parsed;
+                  _currentDestinationIndex = 0;
+                }
+              });
+            }
           }
         } else if (stage == 'driver_in_transit_telemetry') {
           if (_ridePhase == _RidePhase.headingToDestination) {
@@ -293,9 +319,11 @@ class _LiveRideTrackingScreenState extends State<LiveRideTrackingScreen>
             final lat = (payload['lat'] as num?)?.toDouble();
             final lng = (payload['lng'] as num?)?.toDouble();
             final meters = double.tryParse((payload['reason'] ?? '').toString());
+            LatLng? movedPos;
             setState(() {
               if (lat != null && lng != null) {
                 final nextPos = LatLng(lat, lng);
+                movedPos = nextPos;
                 _tricycleBearingRadians =
                     _computeBearingRadians(_tricycleLivePos, nextPos);
                 _tricycleLivePos = nextPos;
@@ -311,6 +339,9 @@ class _LiveRideTrackingScreenState extends State<LiveRideTrackingScreen>
                     max(1, (_remainingDestinationKm / 0.36).ceil());
               }
             });
+            if (movedPos != null) {
+              unawaited(_maybeRefreshPassengerDestinationRoute(movedPos!));
+            }
             _followActiveDestinationJourney();
           }
         } else if (stage == 'tripCompleted') {
@@ -337,6 +368,41 @@ class _LiveRideTrackingScreenState extends State<LiveRideTrackingScreen>
         }
       });
     } catch (_) {}
+  }
+
+  Future<void> _maybeRefreshPassengerDestinationRoute(LatLng driverPos) async {
+    if (_isRefreshingPassengerRoute || _destinationRoutePath.length < 2) return;
+    final offRouteMeters = LocationService.distanceToPolylineMeters(
+      driverPos,
+      _destinationRoutePath,
+    );
+    if (offRouteMeters <= 38.0) return;
+    final now = DateTime.now();
+    if (_lastPassengerRerouteAt != null &&
+        now.difference(_lastPassengerRerouteAt!) < const Duration(seconds: 6)) {
+      return;
+    }
+    _isRefreshingPassengerRoute = true;
+    _lastPassengerRerouteAt = now;
+    try {
+      final refreshed = await LocationService.fetchRoadRoute(
+        LocationPoint(
+          latitude: driverPos.latitude,
+          longitude: driverPos.longitude,
+          name: 'Driver Live GPS',
+        ),
+        widget.dropoffPoint,
+      );
+      if (mounted && refreshed.polylinePoints.length >= 2) {
+        setState(() {
+          _destinationRoutePath = refreshed.polylinePoints;
+          _currentDestinationIndex = 0;
+        });
+      }
+    } catch (_) {
+    } finally {
+      _isRefreshingPassengerRoute = false;
+    }
   }
 
   // Accurate spherical bearing in radians where 0 = North (up), pi/2 = East (right)

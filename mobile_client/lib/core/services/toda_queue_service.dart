@@ -241,6 +241,73 @@ class TodaQueueService {
     return getCurrentDriverRank(terminalId, driverName: driverName) > 0;
   }
 
+  /// Syncs live multi-driver FIFO queues across all phones from Supabase
+  /// `driver_applications` rows ordered by `pila_joined_at ASC`.
+  static void syncQueuesFromSupabaseDrivers(
+    List<Map<String, dynamic>> rows, {
+    required String currentDriverName,
+    String? currentDriverPhone,
+    DateTime? nowUtc,
+  }) {
+    final now = nowUtc ?? DateTime.now().toUtc();
+    final grouped = <String, List<Map<String, dynamic>>>{};
+    for (final row in rows) {
+      if (row['is_online'] != true) continue;
+      final termId = (row['in_pila_terminal_id'] ?? '').toString().trim();
+      if (termId.isEmpty) continue;
+      final rawSeen = row['last_seen_at']?.toString();
+      if (rawSeen != null && rawSeen.isNotEmpty) {
+        final seenAt = DateTime.tryParse(rawSeen)?.toUtc();
+        if (seenAt != null && now.difference(seenAt).inSeconds > 180) {
+          continue;
+        }
+      }
+      grouped.putIfAbsent(termId, () => []).add(row);
+    }
+
+    final cleanCurrentPhone = (currentDriverPhone ?? '').trim();
+    final cleanCurrentName = currentDriverName.trim().toLowerCase();
+
+    _queues.clear();
+    for (final entry in grouped.entries) {
+      final drivers = entry.value;
+      drivers.sort((a, b) {
+        final aDt = DateTime.tryParse(a['pila_joined_at']?.toString() ?? '')
+                ?.toUtc() ??
+            now;
+        final bDt = DateTime.tryParse(b['pila_joined_at']?.toString() ?? '')
+                ?.toUtc() ??
+            now;
+        final cmp = aDt.compareTo(bDt);
+        if (cmp != 0) return cmp;
+        return (a['id'] ?? '').toString().compareTo((b['id'] ?? '').toString());
+      });
+
+      final units = <PilaDriverUnit>[];
+      for (var i = 0; i < drivers.length; i++) {
+        final d = drivers[i];
+        final name = (d['full_name'] ?? 'Driver').toString().trim();
+        final phone = (d['phone_number'] ?? '').toString().trim();
+        final plate = (d['plate_or_mv_file'] ?? d['toda_code'] ?? '').toString().trim();
+        final isMe = (cleanCurrentPhone.isNotEmpty && phone == cleanCurrentPhone) ||
+            (cleanCurrentName.isNotEmpty && name.toLowerCase() == cleanCurrentName);
+        final rank = i + 1;
+        units.add(
+          PilaDriverUnit(
+            rank: rank,
+            bodyNumber: plate.isNotEmpty ? plate : '#$rank',
+            driverName: name,
+            status: rank == 1
+                ? 'Next to Board (First in Line)'
+                : 'In Terminal Queue (#$rank)',
+            isCurrentDriver: isMe,
+          ),
+        );
+      }
+      _queues[entry.key] = units;
+    }
+  }
+
   /// Returns how many seconds this driver should wait before receiving a ride
   /// offer so that FIFO #1 drivers in TODA Pila get first priority.
   /// - Rank #1 in Pila: 0s (immediate)

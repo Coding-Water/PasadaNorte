@@ -184,11 +184,15 @@ class SystemNotificationService {
   static Future<void> showDriverArrivedNotification({
     required String driverName,
     required String pickupLocation,
+    String? plateNumber,
   }) async {
+    final unitSuffix = (plateNumber != null && plateNumber.trim().isNotEmpty)
+        ? ' (${plateNumber.trim()})'
+        : '';
     await showNotification(
       customId: 102,
       title: 'Driver Arrived 📍',
-      body: '$driverName (#0042) has arrived at $pickupLocation.',
+      body: '$driverName$unitSuffix has arrived at $pickupLocation.',
       payload: 'driver_arrived',
     );
   }

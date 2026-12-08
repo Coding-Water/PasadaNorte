@@ -72,6 +72,7 @@ class _DriverMapDutyScreenState extends State<DriverMapDutyScreen>
   StreamSubscription<Map<String, dynamic>>? _rideRequestedSubscription;
   StreamSubscription<List<Map<String, dynamic>>>? _todaTerminalsSub;
   StreamSubscription<List<Map<String, dynamic>>>? _driverAppSub;
+  StreamSubscription<List<Map<String, dynamic>>>? _pilaDriversSub;
   StreamSubscription<String>? _notifTapSub;
   bool _isDispatchDialogOpen = false;
   bool _isOnActiveTrip = false;
@@ -90,6 +91,7 @@ class _DriverMapDutyScreenState extends State<DriverMapDutyScreen>
     _listenToRealtimeDispatches();
     _listenToTodaTerminals();
     _listenToDriverApplication();
+    _listenToLivePilaDrivers();
     _syncInitialRenewalState();
     _initDriverGps();
   }
@@ -513,6 +515,38 @@ class _DriverMapDutyScreenState extends State<DriverMapDutyScreen>
     } catch (_) {}
   }
 
+  void _listenToLivePilaDrivers() {
+    try {
+      _pilaDriversSub = Supabase.instance.client
+          .from('driver_applications')
+          .stream(primaryKey: ['id'])
+          .eq('is_online', true)
+          .listen((rows) {
+        TodaQueueService.syncQueuesFromSupabaseDrivers(
+          rows,
+          currentDriverName: widget.fullName,
+          currentDriverPhone: _driverPhone,
+        );
+        // Keep _queuedTerminalId aligned with authoritative cloud FIFO state
+        if (_queuedTerminalId != null &&
+            !TodaQueueService.isDriverQueued(
+              _queuedTerminalId!,
+              driverName: widget.fullName,
+            )) {
+          // Wait for our own setDriverDutyStatus echo before clearing local state
+        } else {
+          for (final t in TodaQueueService.laoagTerminals) {
+            if (TodaQueueService.isDriverQueued(t.id, driverName: widget.fullName)) {
+              _queuedTerminalId = t.id;
+              break;
+            }
+          }
+        }
+        if (mounted) setState(() {});
+      }, onError: (_) {});
+    } catch (_) {}
+  }
+
   void _listenToRealtimeDispatches() {
     try {
       SupabaseService.getDispatchChannel();
@@ -580,6 +614,7 @@ class _DriverMapDutyScreenState extends State<DriverMapDutyScreen>
     _rideRequestedSubscription?.cancel();
     _todaTerminalsSub?.cancel();
     _driverAppSub?.cancel();
+    _pilaDriversSub?.cancel();
     super.dispose();
   }
 
@@ -771,9 +806,17 @@ class _DriverMapDutyScreenState extends State<DriverMapDutyScreen>
               }
             });
 
+            final cleanPayment = paymentMethod
+                .replaceAll(RegExp(r'\s*\(.*?\)'), '')
+                .trim();
+            final displayPayment = cleanPayment.isEmpty ? 'Cash' : cleanPayment;
+
             return AlertDialog(
               backgroundColor: Colors.white,
               shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(24)),
+              titlePadding: const EdgeInsets.fromLTRB(20, 20, 20, 8),
+              contentPadding: const EdgeInsets.fromLTRB(20, 8, 20, 12),
+              actionsPadding: const EdgeInsets.fromLTRB(20, 4, 20, 18),
               title: Row(
                 children: [
                   Container(
@@ -782,19 +825,19 @@ class _DriverMapDutyScreenState extends State<DriverMapDutyScreen>
                       color: AppTheme.accentEmeraldLight,
                       borderRadius: BorderRadius.circular(12),
                     ),
-                    child: const Icon(Icons.volume_up_rounded, color: AppTheme.accentEmerald, size: 22),
+                    child: const Icon(Icons.local_taxi_rounded, color: AppTheme.accentEmerald, size: 22),
                   ),
                   const SizedBox(width: 10),
                   const Expanded(
                     child: Text(
-                      'NEW PILA DISPATCH',
-                      style: TextStyle(color: AppTheme.primarySlate, fontSize: 16, fontWeight: FontWeight.w800),
+                      'New Ride Request',
+                      style: TextStyle(color: AppTheme.primarySlate, fontSize: 17, fontWeight: FontWeight.w800),
                     ),
                   ),
                   Semantics(
                     container: true,
                     liveRegion: true,
-                    label: '$remainingSeconds seconds remaining to accept dispatch',
+                    label: '$remainingSeconds seconds remaining to accept ride',
                     child: Container(
                       padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
                       decoration: BoxDecoration(
@@ -814,33 +857,139 @@ class _DriverMapDutyScreenState extends State<DriverMapDutyScreen>
                 mainAxisSize: MainAxisSize.min,
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
+                  // Passenger & Category
+                  Row(
+                    children: [
+                      Expanded(
+                        child: Text(
+                          passengerName,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: const TextStyle(
+                            color: AppTheme.primarySlate,
+                            fontWeight: FontWeight.w800,
+                            fontSize: 15,
+                          ),
+                        ),
+                      ),
+                      const SizedBox(width: 8),
+                      Container(
+                        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                        decoration: BoxDecoration(
+                          color: AppTheme.accentEmeraldLight,
+                          borderRadius: BorderRadius.circular(8),
+                        ),
+                        child: Text(
+                          passengerCategory,
+                          style: const TextStyle(
+                            color: AppTheme.accentEmerald,
+                            fontWeight: FontWeight.w800,
+                            fontSize: 10.5,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 12),
+                  // Compact Pickup -> Dropoff Card
                   Container(
-                    padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+                    padding: const EdgeInsets.all(12),
                     decoration: BoxDecoration(
-                      color: AppTheme.accentEmeraldLight,
-                      borderRadius: BorderRadius.circular(8),
+                      color: const Color(0xFFF8FAFC),
+                      borderRadius: BorderRadius.circular(14),
+                      border: Border.all(color: Colors.grey.shade200),
                     ),
-                    child: Text(
-                      '🔊 "Adda sakay dita $pickupName!"',
-                      style: const TextStyle(color: AppTheme.accentEmerald, fontWeight: FontWeight.w700, fontSize: 12.5),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Row(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            const Padding(
+                              padding: EdgeInsets.only(top: 3),
+                              child: Icon(Icons.circle, size: 10, color: AppTheme.accentEmerald),
+                            ),
+                            const SizedBox(width: 8),
+                            Expanded(
+                              child: Text(
+                                pickupName,
+                                maxLines: 2,
+                                overflow: TextOverflow.ellipsis,
+                                style: const TextStyle(
+                                  color: AppTheme.primarySlate,
+                                  fontWeight: FontWeight.w600,
+                                  fontSize: 13,
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
+                        const SizedBox(height: 8),
+                        Row(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            const Padding(
+                              padding: EdgeInsets.only(top: 3),
+                              child: Icon(Icons.location_on_rounded, size: 12, color: Color(0xFFEF4444)),
+                            ),
+                            const SizedBox(width: 7),
+                            Expanded(
+                              child: Text(
+                                dropoffName,
+                                maxLines: 2,
+                                overflow: TextOverflow.ellipsis,
+                                style: const TextStyle(
+                                  color: AppTheme.primarySlate,
+                                  fontWeight: FontWeight.w600,
+                                  fontSize: 13,
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
+                        const SizedBox(height: 8),
+                        Text(
+                          '${distanceKm.toStringAsFixed(2)} km trip',
+                          style: TextStyle(color: Colors.grey.shade600, fontSize: 12, fontWeight: FontWeight.w600),
+                        ),
+                      ],
                     ),
                   ),
-                  const SizedBox(height: 14),
-                  Text('Passenger: $passengerName ($passengerCategory)', style: const TextStyle(color: AppTheme.primarySlate, fontWeight: FontWeight.w700, fontSize: 13)),
-                  const SizedBox(height: 4),
-                  Text('Pickup: $pickupName', style: const TextStyle(color: AppTheme.primarySlate, fontWeight: FontWeight.w600, fontSize: 13)),
-                  const SizedBox(height: 4),
-                  Text('Dropoff: $dropoffName', style: const TextStyle(color: AppTheme.primarySlate, fontWeight: FontWeight.w600, fontSize: 13)),
-                  const SizedBox(height: 4),
-                  Text('Distance: ${distanceKm.toStringAsFixed(2)} km', style: TextStyle(color: Colors.grey.shade600, fontSize: 12.5)),
                   if (deliveryNotes != null && deliveryNotes.isNotEmpty) ...[
-                    const SizedBox(height: 4),
-                    Text('Note: $deliveryNotes', style: const TextStyle(color: Color(0xFFD97706), fontSize: 12, fontWeight: FontWeight.w600)),
+                    const SizedBox(height: 8),
+                    Text(
+                      'Note: $deliveryNotes',
+                      style: const TextStyle(color: Color(0xFFD97706), fontSize: 12, fontWeight: FontWeight.w600),
+                    ),
                   ],
-                  const SizedBox(height: 12),
-                  Text(
-                    '₱${fare.toStringAsFixed(2)} ($paymentMethod)',
-                    style: const TextStyle(color: AppTheme.primarySlate, fontSize: 24, fontWeight: FontWeight.w900),
+                  const SizedBox(height: 14),
+                  Row(
+                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                    children: [
+                      Text(
+                        '₱${fare.toStringAsFixed(2)}',
+                        style: const TextStyle(
+                          color: AppTheme.primarySlate,
+                          fontSize: 26,
+                          fontWeight: FontWeight.w900,
+                        ),
+                      ),
+                      Container(
+                        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+                        decoration: BoxDecoration(
+                          color: const Color(0xFFF1F5F9),
+                          borderRadius: BorderRadius.circular(10),
+                        ),
+                        child: Text(
+                          displayPayment,
+                          style: const TextStyle(
+                            color: AppTheme.primarySlate,
+                            fontSize: 12.5,
+                            fontWeight: FontWeight.w700,
+                          ),
+                        ),
+                      ),
+                    ],
                   ),
                 ],
               ),
@@ -853,7 +1002,7 @@ class _DriverMapDutyScreenState extends State<DriverMapDutyScreen>
                     _isDispatchDialogOpen = false;
                     Navigator.pop(dialogContext);
                   },
-                  child: Text('Pass to #2', style: TextStyle(color: Colors.grey.shade700, fontWeight: FontWeight.w600)),
+                  child: Text('Skip', style: TextStyle(color: Colors.grey.shade700, fontWeight: FontWeight.w700)),
                 ),
                 ElevatedButton(
                   onPressed: () async {
@@ -2154,9 +2303,11 @@ class _DriverMapDutyScreenState extends State<DriverMapDutyScreen>
                                     children: [
                                       Text('TODA UNIT', style: TextStyle(color: Colors.grey.shade600, fontSize: 9, fontWeight: FontWeight.w700)),
                                       Text(
-                                        DriverStatsService.bodyNumber == 'Pending'
-                                            ? 'Pending • ${DriverStatsService.plateNumber}'
-                                            : '${DriverStatsService.bodyNumber} • ${DriverStatsService.plateNumber}',
+                                        DriverStatsService.todaAssociation.isNotEmpty &&
+                                                DriverStatsService.todaAssociation !=
+                                                    'No Assigned TODA Yet'
+                                            ? '${DriverStatsService.todaAssociation} • ${DriverStatsService.plateNumber}'
+                                            : DriverStatsService.plateNumber,
                                         maxLines: 1,
                                         overflow: TextOverflow.ellipsis,
                                         style: const TextStyle(color: AppTheme.primarySlate, fontSize: 12, fontWeight: FontWeight.w800),
