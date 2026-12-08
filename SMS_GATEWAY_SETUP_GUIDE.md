@@ -57,7 +57,7 @@ Replace `+639XXXXXXXXX` with your own test mobile number. You should receive the
 
 ## Step 4: Store Gateway Credentials in Supabase Secrets
 
-From your workspace root (`c:\Users\MSI\Desktop\Flutter\PasadaNorte`):
+From the repository root:
 
 1. Log in and link your Supabase project (if not already linked):
    ```bash
@@ -77,7 +77,9 @@ From your workspace root (`c:\Users\MSI\Desktop\Flutter\PasadaNorte`):
 
 ## Step 5: Create & Deploy the `send-sms-notice` Edge Function
 
-Create `supabase/functions/send-sms-notice/index.ts` with CORS support (required for Flutter Web `web_client`), `minc_admin` role verification, and PH number normalization:
+> **Note:** `send-sms-notice`, `send-otp-sms`, `verify-otp-sms`, and `sms-gate-status` are already included under [`supabase/functions/`](supabase/functions/) and share [`_shared/sms_gate.ts`](supabase/functions/_shared/sms_gate.ts). The snippet below shows the core structure for reference.
+
+Create or update `supabase/functions/send-sms-notice/index.ts` with CORS support (required for Flutter Web `web_client`), `minc_admin` role verification, and PH number normalization:
 
 ```typescript
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
@@ -187,7 +189,7 @@ supabase functions deploy send-sms-notice
 
 ## Step 6: Connect `web_client` to `send-sms-notice`
 
-In [web_client/lib/main.dart](file:///c:/Users/MSI/Desktop/Flutter/PasadaNorte/web_client/lib/main.dart), inside `_sendRenewalSmsAndAppNotification(...)` (right after or alongside the existing Supabase Realtime `document_renewal_notice` broadcast), add:
+In [`web_client/lib/main.dart`](web_client/lib/main.dart), inside `_sendRenewalSmsAndAppNotification(...)` (right after or alongside the existing Supabase Realtime `document_renewal_notice` broadcast), add:
 
 ```dart
 try {

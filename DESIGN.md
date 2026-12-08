@@ -84,11 +84,10 @@ Limit active brand colors to **2 core colors + 1 accent** plus neutral surfaces 
 
 ---
 
-## 6. Recommended Fixes Prioritized
+## 6. Design Audit & Implementation Status
 
-1. **Fix Contrast & Unify Palette (`HIGH`):** Replace `#00C466`, `#059669` (with white text), `#BDBDBD`, and `#94A3B8` with `brandEmerald` (`#007A37`) and `inkMuted` (`#64748B`), and extract a shared `WebTheme` / `AppTheme` token file so `web_client` stops using 65 inline hex colors.
-2. **Eliminate Em Dashes (`HIGH`):** Replace all `—` characters in `web_client` (`index.html`, `main.dart`) and `mobile_client` (`driver_account_screen.dart`, `passenger_account_screen.dart`) with `-`, `:`, or commas.
-3. **Make `web_client` Responsive & Accessible (`HIGH`):** Add a `< 1024px` `Drawer` breakpoint for the sidebar, add `lang="en"` to `web/index.html`, and add `Semantics` labels to custom clickable cards, map controls, and icon-only buttons.
-4. **Fix Onboarding CTAs & Buzzwords (`LOW`):** Replace `"Let's Get Started"` with `"Create Account"` / `"Continue"`, and remove `"Seamless Transactions"`.
-5. **Night-Shift Driver Dark Mode (`LOW`):** Add `darkTheme` in `AppTheme` (high-contrast `#0B1220` slate canvas + `#16A34A` / `#22C55E` with dark text) and a working light/dark toggle for drivers operating at night.
-6. **Modularize `web_client/lib/main.dart` (Engineering Hygiene):** Split the 12,528-line single file into feature modules (`auth/`, `monitoring/`, `toda_pilas/`, `heatmap/`, `applications/`, `theme/`) matching `mobile_client`'s clean architecture.
+- [x] **Contrast & Unified Palette:** Replaced low-contrast greens/grays with `brandEmerald` (`#007A37`) and `inkMuted` (`#64748B`), and extracted shared `WebTheme` (`web_client/lib/theme/web_theme.dart`) and `AppTheme` (`mobile_client/lib/core/theme/app_theme.dart`) tokens.
+- [x] **Copy & Typography Hygiene:** Standardized `Plus Jakarta Sans` / system sans across mobile and web, removed em dashes and generic filler copy from UI chrome, and simplified status/onboarding prompts.
+- [x] **Responsive & Accessible Web Portal:** Added `< 1024px` `Drawer` breakpoint, `lang="en"` in `web_client/web/index.html`, semantic labels, and streamlined 4-tab Analytics with live sidebar pending badges.
+- [x] **Modular `web_client` Architecture:** Extracted feature sections under `web_client/lib/sections/` (`analytics_ml_section.dart`, `applications_section.dart`, `operations_section.dart`), `core/ml_zone_matcher.dart`, `theme/web_theme.dart`, and `utils/`.
+- [ ] **Optional Post-Pilot Enhancement — Night-Shift Driver Dark Mode:** Add a dedicated dark driver theme (`#0B1220` slate canvas + `#16A34A` / `#22C55E` high-contrast accents) for nighttime tricycle operations.

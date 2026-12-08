@@ -43,7 +43,7 @@ The system is fortified across **Five Core Security & Hardening Pillars**:
 ## Detailed Breakdown of the Five Pillars
 
 ### Pillar 1: Database & Row Level Security (RLS) Hardening
-* **Migration File:** [`supabase/migrations/20261110_pillar1_rls_and_security_hardening.sql`](file:///c:/Users/MSI/Desktop/Flutter/PasadaNorte/supabase/migrations/20261110_pillar1_rls_and_security_hardening.sql)
+* **Migration File:** [`supabase/migrations/20261110_pillar1_rls_and_security_hardening.sql`](supabase/migrations/20261110_pillar1_rls_and_security_hardening.sql) (+ [`20261208_driver_resubmission_rpcs_and_rls_hardening.sql`](supabase/migrations/20261208_driver_resubmission_rpcs_and_rls_hardening.sql))
 * **Standards Enforced:** Laoag City Ordinance No. 2023-005 • ISO/IEC 25010 Integrity
 * **Implementation Details:**
   1. **Comprehensive RLS Activation:** Explicitly enabled `ALTER TABLE ... ENABLE ROW LEVEL SECURITY` across all 8 core relations:
@@ -62,33 +62,32 @@ The system is fortified across **Five Core Security & Hardening Pillars**:
 ---
 
 ### Pillar 2: Anti-GPS Spoofing & Mock Location Sentinel
-* **Migration File:** [`supabase/migrations/20261110_pillar2_anti_spoofing_telemetry.sql`](file:///c:/Users/MSI/Desktop/Flutter/PasadaNorte/supabase/migrations/20261110_pillar2_anti_spoofing_telemetry.sql)
-* **Code Implementation:** [`LocationService`](file:///c:/Users/MSI/Desktop/Flutter/PasadaNorte/mobile_client/lib/core/services/location_service.dart) • [`TodaQueueService`](file:///c:/Users/MSI/Desktop/Flutter/PasadaNorte/mobile_client/lib/core/services/toda_queue_service.dart) • [`TodaQueueScreen`](file:///c:/Users/MSI/Desktop/Flutter/PasadaNorte/mobile_client/lib/features/driver/views/toda_queue_screen.dart) • [`DriverMapDutyScreen`](file:///c:/Users/MSI/Desktop/Flutter/PasadaNorte/mobile_client/lib/features/driver/views/driver_map_duty_screen.dart)
+* **Migration File:** [`supabase/migrations/20261110_pillar2_anti_spoofing_telemetry.sql`](supabase/migrations/20261110_pillar2_anti_spoofing_telemetry.sql)
+* **Code Implementation:** [`LocationService`](mobile_client/lib/core/services/location_service.dart) • [`TodaQueueService`](mobile_client/lib/core/services/toda_queue_service.dart) • [`DriverMapDutyScreen`](mobile_client/lib/features/driver/views/driver_map_duty_screen.dart)
 * **Implementation Details:**
   1. **Hardware Sensor Interception:** Captures `pos.isMocked` directly from Android `LocationManager.isFromMockProvider()` and iOS simulated location providers.
   2. **FIFO Digital Pila Tamper Defense:** If mock location is active (`isMockGps || LocationService.hasMockLocationViolation`), `TodaQueueService.evaluateQueueStatus()` returns `QueueStatus.mockGpsBlocked`. Drivers cannot spoof their location to jump to **Pila Rank #1** over physically present operators.
   3. **Visual Cockpit Warning:** The floating Pila badge turns red (`SPOOF BLOCKED - Mock GPS Violation Detected`), and an alert card explains the violation under Laoag City Ordinance No. 2023-005.
   4. **Cloud Telemetry Flag & Audit Trigger:** Telemetry records include `is_mocked`. Trigger `trg_driver_telemetry_mock_audit` automatically registers spoofing incidents in `minc_trip_audit_logs`.
-  5. **Academic & Field Testing Chip:** Added interactive **"Simulate Mock GPS Spoofing Alert"** chips so thesis defense panels and testers can demonstrate spoof rejection without rooting physical devices.
 
 ---
 
 ### Pillar 3: Commuter & Driver Privacy Hardening
-* **Migration File:** [`supabase/migrations/20261110_pillar3_commuter_privacy_and_storage.sql`](file:///c:/Users/MSI/Desktop/Flutter/PasadaNorte/supabase/migrations/20261110_pillar3_commuter_privacy_and_storage.sql)
+* **Migration File:** [`supabase/migrations/20261110_pillar3_commuter_privacy_and_storage.sql`](supabase/migrations/20261110_pillar3_commuter_privacy_and_storage.sql) (+ [`20261205_ra10173_staging_purge_72h.sql`](supabase/migrations/20261205_ra10173_staging_purge_72h.sql))
 * **Standards Enforced:** Republic Act No. 10173 (Data Privacy Act of 2012) • NPC Circular 2023-03 / 2016-01
 * **Implementation Details:**
   1. **$k \ge 5$ Anonymization & Disclosure Control:** On the **Laoag City 10-Zone Corridor Heatmap**, zones with fewer than $k = 5$ trips per hour are masked (`<5 req/hr (Suppressed)`) with an amber privacy badge to prevent re-identification of isolated commuter travel corridors.
   2. **SQL-Level Privacy View (`anonymized_zone_demand`):** Employs `CASE WHEN predicted_trip_count >= 5 THEN ... ELSE NULL END` at the database level.
   3. **Private Storage Buckets (`public = false`):** Created private storage buckets `id-documents` and `biometric-vault`. Direct public CDN links are disabled.
-  4. **Time-Expiring 5-Minute Signed URLs:** Reviewers inspect driver licenses, student IDs, and OSCA senior cards using short-lived HMAC tokens (valid 300s) generated via [`SupabaseService.createPrivateDocumentSignedUrl`](file:///c:/Users/MSI/Desktop/Flutter/PasadaNorte/mobile_client/lib/core/services/supabase_service.dart).
-  5. **Mandatory Auto-Purge Routine:** Added stored procedure `purge_expired_biometric_staging_records()` to zero raw facial staging images older than 7 days, retaining only encrypted 512-d mathematical vector embeddings (`encrypted_face_templates`).
+  4. **Time-Expiring 5-Minute Signed URLs:** Reviewers inspect driver licenses, student IDs, and OSCA senior cards using short-lived HMAC tokens (valid 300s) generated via [`SupabaseService.createPrivateDocumentSignedUrl`](mobile_client/lib/core/services/supabase_service.dart).
+  5. **Mandatory 72-Hour Auto-Purge Routine:** Enforced by `purge_expired_staging_documents()` and the authenticated `purge-expired-biometrics` Edge Function to remove raw staging ID/selfie images older than 72 hours (immediate purge on auto-approval), retaining only encrypted mathematical vector embeddings.
   6. **Phone Number Masking:** Administrative inspection lists mask contact details (e.g. `+63 917 *** *029`).
 
 ---
 
 ### Pillar 4: Role-Based Access Control (RBAC) & Rate Limiting
-* **Migration File:** [`supabase/migrations/20261110_pillar4_rbac_and_rate_limiting.sql`](file:///c:/Users/MSI/Desktop/Flutter/PasadaNorte/supabase/migrations/20261110_pillar4_rbac_and_rate_limiting.sql)
-* **Code Implementation:** [`UserModel`](file:///c:/Users/MSI/Desktop/Flutter/PasadaNorte/mobile_client/lib/features/auth/models/user_model.dart) • [`OtpVerificationScreen`](file:///c:/Users/MSI/Desktop/Flutter/PasadaNorte/mobile_client/lib/features/auth/views/otp_verification_screen.dart) • [`web_client/lib/main.dart`](file:///c:/Users/MSI/Desktop/Flutter/PasadaNorte/web_client/lib/main.dart)
+* **Migration File:** [`supabase/migrations/20261110_pillar4_rbac_and_rate_limiting.sql`](supabase/migrations/20261110_pillar4_rbac_and_rate_limiting.sql)
+* **Code Implementation:** [`UserModel`](mobile_client/lib/features/auth/models/user_model.dart) • [`OtpVerificationScreen`](mobile_client/lib/features/auth/views/otp_verification_screen.dart) • [`web_client/lib/main.dart`](web_client/lib/main.dart)
 * **Implementation Details:**
   1. **4-Tier Paratransit Governance Hierarchy:**
      - `rider`: Commuters (booking, upfront fare calculation, statutory discounts)
@@ -99,7 +98,7 @@ The system is fortified across **Five Core Security & Hardening Pillars**:
   3. **OTP Rate Limiting & Cooldown Protection:**
      - **60-Second Cooldown Timer:** Locks resend button with live countdown.
      - **3-Attempt Lockout Defense:** Prevents brute-forcing and protects against SMS toll-fraud.
-     - **Dedicated SMS Gateway Hold:** Provides test mode banner (`Demo OTP: 202601` with one-tap auto-fill) while maintaining production rate-limiting logic.
+     - **Server-Enforced Admin Claims:** All Edge Functions (`send-sms-notice`, `sms-gate-status`, `purge-expired-biometrics`) verify `app_metadata.role === 'minc_admin'` (never user-writable `user_metadata`).
   4. **Web Portal RBAC Session Switcher:** Allows toggling between `MINC Super-Admin` and `TODA Dispatcher` on the fly to inspect permission boundaries:
      - `TODA Dispatcher`: City Ordinance No. 2023-005 Fare Matrix editing is locked with a warning badge; cloud save button is disabled.
      - `MINC Super-Admin`: Full editing unlocked with cryptographic logging.
@@ -107,8 +106,8 @@ The system is fortified across **Five Core Security & Hardening Pillars**:
 ---
 
 ### Pillar 5: Backend Resilience & GPS Velocity Sanity Check
-* **Migration File:** [`supabase/migrations/20261110_pillar5_velocity_sanity_and_resilience.sql`](file:///c:/Users/MSI/Desktop/Flutter/PasadaNorte/supabase/migrations/20261110_pillar5_velocity_sanity_and_resilience.sql)
-* **Code Implementation:** [`LocationService`](file:///c:/Users/MSI/Desktop/Flutter/PasadaNorte/mobile_client/lib/core/services/location_service.dart) • [`SupabaseService`](file:///c:/Users/MSI/Desktop/Flutter/PasadaNorte/mobile_client/lib/core/services/supabase_service.dart)
+* **Migration File:** [`supabase/migrations/20261110_pillar5_velocity_sanity_and_resilience.sql`](supabase/migrations/20261110_pillar5_velocity_sanity_and_resilience.sql)
+* **Code Implementation:** [`LocationService`](mobile_client/lib/core/services/location_service.dart) • [`SupabaseService`](mobile_client/lib/core/services/supabase_service.dart)
 * **Standards Enforced:** ISO/IEC 25010:2023 Reliability & Fault Tolerance
 * **Implementation Details:**
   1. **GPS Velocity Sanity Filter:** Evaluates vehicle speed between successive GPS pings:
@@ -123,25 +122,27 @@ The system is fortified across **Five Core Security & Hardening Pillars**:
 
 ## Database Migration Ledger
 
-All five migration files are located in [`supabase/migrations/`](file:///c:/Users/MSI/Desktop/Flutter/PasadaNorte/supabase/migrations):
+All migration files are located in [`supabase/migrations/`](supabase/migrations/):
 
 | Migration File | Description | Execution Target |
 | :--- | :--- | :--- |
-| `20261110_pillar1_rls_and_security_hardening.sql` | RLS on all 8 tables, RBAC functions, and immutable audit logs | Supabase SQL Editor |
+| `20261110_pillar1_rls_and_security_hardening.sql` | RLS on core tables, RBAC functions, and immutable audit logs | Supabase SQL Editor |
 | `20261110_pillar2_anti_spoofing_telemetry.sql` | `is_mocked` column, mock detection trigger, and initial view | Supabase SQL Editor |
 | `20261110_pillar3_commuter_privacy_and_storage.sql` | $k \ge 5$ secure view, private storage buckets, and retention purge | Supabase SQL Editor |
 | `20261110_pillar4_rbac_and_rate_limiting.sql` | RBAC functions, anti-privilege escalation trigger, OTP rate limits | Supabase SQL Editor |
 | `20261110_pillar5_velocity_sanity_and_resilience.sql` | PostGIS velocity sanity trigger, DROP VIEW CASCADE, and clean view | Supabase SQL Editor |
+| `20261205_ra10173_staging_purge_72h.sql` | 72-hour RA 10173 staging image purge & storage cleanup | Supabase SQL Editor |
+| `20261208_driver_resubmission_rpcs_and_rls_hardening.sql` | `SECURITY DEFINER` driver resubmission RPCs & admin-only `SELECT` RLS on trips, SOS & audit tables | Supabase SQL Editor |
 
 ---
 
 ## Comprehensive Security & Codebase Audit Results
 
-A full multi-phase security scan and static analysis was performed on **November 10, 2026**:
+Latest full security scan and static analysis verified on **December 8, 2026** (`v1.1.15+17`):
 
-### 1. Static Analysis & Compilation Check
-* **`mobile_client`:** `flutter analyze lib/` &rarr; **`No issues found!`** (0 errors, 0 warnings, 0 infos)
-* **`web_client`:** `flutter analyze lib/` &rarr; **`No issues found!`** (0 errors, 0 warnings, 0 infos)
+### 1. Static Analysis & Automated Tests
+* **`mobile_client`:** `flutter analyze` &rarr; **`No issues found!`** • `flutter test` &rarr; **`71/71 passed`**
+* **`web_client`:** `flutter analyze` &rarr; **`No issues found!`** • `flutter test` &rarr; **`5/5 passed`**
 
 ### 2. Secret & Credential Leak Scan
 * **Service Role Key:** **0 found.** The high-privilege `service_role` key is **not** present in client source code or version control.

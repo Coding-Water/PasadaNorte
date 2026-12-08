@@ -42,23 +42,42 @@ app.*.symbols
 # Obfuscation related
 app.*.map.json
 
-# Android Studio will place build artifacts here
+# Android Studio & compiled release binaries
 /android/app/debug
 /android/app/profile
 /android/app/release
+*.apk
+*.aab
 
 # Widget Preview related
 .widget_preview/
-# Documents & Manuscripts
+**/.widget_preview/
+
+# Python cache
+**/__pycache__/
+
+# Documents, Slides, Spreadsheets & Manuscripts
 *.docx
 *.doc
-~$*.docx
+~$*
 *.pdf
+*.pptx
+*.ppt
+*.xlsx
+*.xls
 
+# Local agent / audit scratch folders
+anti-slop/
 
-# Temporary files & audit outputs
+# Temporary files, root test screenshots & field-test videos
 tmp/
+pila bug/
+/*.jpg
+/*.jpeg
+/*.png
 *.mp4
+*.mov
+*.avi
 
 # Secrets, environment files & signing keys
 .env

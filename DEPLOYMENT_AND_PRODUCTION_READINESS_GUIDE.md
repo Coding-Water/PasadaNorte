@@ -26,7 +26,7 @@
 ## 1. Transitioning from Static Data to Real Passengers & Drivers
 
 ### Live-First Architecture (Zero Fake Red/Green Zones)
-When the app has zero live users, the **Live (1h)** heatmap accurately displays `0.0 req/h` in neutral slate (`#94A3B8`) instead of hardcoded red/green hotspots. Meanwhile, the **6,720 zone-hour calibration dataset** (`pasada_norte_zone_hour_dataset_6720.csv`) serves as the cold-start baseline for the **ML Forecast** mode until real trip volume accumulates.
+When the app has zero live users, the **Live (1h)** heatmap accurately displays `0.0 req/h` in neutral slate (`#94A3B8`) instead of hardcoded red/green hotspots. Meanwhile, the configured **Laoag City historical baseline** inside `ml_forecasting/sync_ml_to_supabase.py` serves as the cold-start baseline for **ML Forecast** mode until real trip volume accumulates.
 
 ### What Happens in Production?
 1. **Dynamic TODA Pilas:** All static/mock TODA Pilas are wiped. Admins create, name, pin, and calibrate each TODA Pila (`10–150 m` geofence radius, join speed, min dwell time) directly on the Web Admin map, synced in real time to driver mobile maps via Supabase `toda_terminals`.
@@ -51,7 +51,7 @@ flowchart TD
 ```
 
 ### The Continuous Learning Cycle
-* **Hourly Auto-Refresh (GitHub Actions):** [.github/workflows/ml_demand_refresh.yml](file:///c:/Users/MSI/Desktop/Flutter/PasadaNorte/.github/workflows/ml_demand_refresh.yml) runs `ml_forecasting/sync_ml_to_supabase.py` every hour (`cron: '0 * * * *'`) using only Python stdlib, pulling live `completed_trips`, `laoag_zones`, and Laoag City rainfall/temperature from Open-Meteo.
+* **Hourly Auto-Refresh (GitHub Actions):** [`.github/workflows/ml_demand_refresh.yml`](.github/workflows/ml_demand_refresh.yml) runs `ml_forecasting/sync_ml_to_supabase.py` every hour (`cron: '0 * * * *'`) using only Python stdlib, pulling live `completed_trips`, `laoag_zones`, and Laoag City rainfall/temperature from Open-Meteo.
 * **Live vs. Forecast Toggle:** Web admins can switch between **Live (1h)** (actual recent `completed_trips`) and **ML Forecast** (hourly predictions + evaluation metrics from `ml_model_metrics`).
 
 ---
@@ -60,7 +60,7 @@ flowchart TD
 
 ### Phase 1: Database & Cloud Infrastructure (Supabase PostGIS)
 - [x] **Deploy ML & Zone Configuration Tables:**
-  Execute [20261114_ml_demand_forecasts.sql](file:///c:/Users/MSI/Desktop/Flutter/PasadaNorte/supabase/migrations/20261114_ml_demand_forecasts.sql) (`zone_demand_forecasts`, `ml_model_metrics`) and [20261114_laoag_zones.sql](file:///c:/Users/MSI/Desktop/Flutter/PasadaNorte/supabase/migrations/20261114_laoag_zones.sql) (`laoag_zones`) in the Supabase SQL Editor.
+  Execute [`20261114_ml_demand_forecasts.sql`](supabase/migrations/20261114_ml_demand_forecasts.sql) (`zone_demand_forecasts`, `ml_model_metrics`) and [`20261114_laoag_zones.sql`](supabase/migrations/20261114_laoag_zones.sql) (`laoag_zones`) in the Supabase SQL Editor (or run `npx supabase db push --remote` to apply all 27 migrations).
 - [ ] **Purge Prototype Records:**
   Execute the database cleanup script in the Supabase SQL Editor:
   ```sql
@@ -83,74 +83,74 @@ flowchart TD
 
 ---
 
-### Phase 2: Real Philippine SMS OTP Integration *(Deferred: Post-MVP / Pre-Launch)*
-> **Status:** ⏸️ **On Hold / Deferred to Pre-Launch Phase.**  
-> During development and testing, the application utilizes the built-in test OTP simulator mode with 60-second cooldowns and 3-attempt lockout defense. Dedicated SMS provider onboarding will be executed right before public pilot release.
+### Phase 2: Real Philippine SMS OTP Integration *(Wired via Android SMS Gateway — Zero Commercial API Cost)*
+> **Status:** ✅ **Implemented & Wired** (gated by `kEnableSmsOtp` in `mobile_client/lib/features/auth/views/phone_input_screen.dart`).  
+> See [`SMS_GATEWAY_SETUP_GUIDE.md`](SMS_GATEWAY_SETUP_GUIDE.md) for the full `capcom6/android-sms-gateway` + TNT SIM Cloud Server setup.
 
-- [ ] **Select a Philippine Telco SMS Gateway:**
-  - **Option A (Recommended Local):** [Semaphore.co](https://semaphore.co) (Fast delivery to Globe, SMART, DITO, TNT, TM via simple HTTP API).
-  - **Option B (Enterprise):** [PhilSMS](https://philsms.com) or [Twilio](https://twilio.com).
-- [ ] **Configure Supabase Auth Custom SMS Hook:**
-  Add the SMS API key in `Supabase Dashboard` $\rightarrow$ `Authentication` $\rightarrow$ `Providers` $\rightarrow$ `Phone`.
-- [ ] **Set Rate Limiting:**
-  Configure a maximum of 3 OTP requests per phone number per 10 minutes to prevent SMS spam billing.
-- [ ] **Whitelist Emergency Numbers:**
-  Ensure Laoag City Central Terminal Dispatch and MINC Hotlines can log in without SMS delays.
+- [x] **Deploy OTP & Gateway Edge Functions:**
+  `send-otp-sms`, `verify-otp-sms`, `send-sms-notice`, and `sms-gate-status` are deployed under `supabase/functions/` with SHA-256 hashed OTP storage (`20261119_sms_otp_codes.sql`), expiry, and attempt lockouts.
+- [x] **Configure Gateway Secrets:**
+  Store `SMS_GATEWAY_URL`, `SMS_GATEWAY_USERNAME`, `SMS_GATEWAY_PASSWORD`, and optional `SMS_SIM_NUMBER` in Supabase Edge Function secrets.
+- [ ] **Flip `kEnableSmsOtp = true` Before Live Demo / Public Launch:**
+  Set `const bool kEnableSmsOtp = true;` in `mobile_client/lib/features/auth/views/phone_input_screen.dart` and rebuild the release APK.
 
 ---
 
 ### Phase 3: Serverless AI & ML Architecture *(Implemented — $0.00/mo, No Separate Server Needed)*
 > **Status:** ✅ **Implemented & Active.**  
 > **Chosen Architecture (100% Serverless):**
-> 1. **1:1 Face Biometrics (On-Device ML Kit):** `mobile_client` runs `google_mlkit_face_detection` (`FaceDetectorMode.accurate`) directly on the phone in `FaceVerificationService` (`< 1s` latency, `$0` hosting, no `127.0.0.1:8000` FastAPI dependency), computing normalized landmark cosine similarity (`>= 85.0%` target) before syncing verification records to Supabase.
+> 1. **1:1 Face Biometrics (On-Device ML Kit + MobileFaceNet TFLite):** `mobile_client` runs `google_mlkit_face_detection` (`FaceDetectorMode.accurate`) plus a 192D `mobilefacenet.tflite` embedding model directly on-device in `FaceVerificationService` (`< 1s` latency, `$0` hosting), with phone-tilt rejection (`roll <= 20°`), head-yaw (`>= 18°`) + blink liveness, and `>= 85.0%` similarity auto-pass before syncing verification records to Supabase.
 > 2. **Hourly ML Demand Forecasting (GitHub Actions + Supabase):** `.github/workflows/ml_demand_refresh.yml` runs `ml_forecasting/sync_ml_to_supabase.py` every hour (`cron: '0 * * * *'`), blending `completed_trips`, `laoag_zones`, and live Laoag City weather (Open-Meteo) and upserting `zone_demand_forecasts` + `ml_model_metrics`.
 
 - [x] **Configure GitHub Actions Repository Secrets:**
   `SUPABASE_URL` and `SUPABASE_SERVICE_ROLE_KEY` added under **Settings → Secrets and variables → Actions**.
 - [x] **Verify Automated Hourly ML Sync:**
   `Hourly ML Demand Forecast Refresh` workflow tested and succeeding (`sync-ml-forecasts`).
-- [ ] **Final Production Hardening (Before Public Launch):**
-  - Remove testing bypasses (`_skipFaceScan`, `_skipTricyclePhotos`, static OTP `123456`) per `DEPLOYMENT_CHECKLIST.md`.
-  - Enforce name input sanitization (`user_details_input_screen.dart`).
+- [x] **Remove Legacy Dev Bypasses & Enforce Name Validation:**
+  Removed `_skipFaceScan`, `_skipTricyclePhotos`, and static OTP bypasses; enforced name input sanitization in `user_details_input_screen.dart` per [`DEPLOYMENT_CHECKLIST.md`](DEPLOYMENT_CHECKLIST.md).
+- [ ] **Final Production Switches (Before Public Launch):**
+  - Set `kEnableSmsOtp = true` in `mobile_client/lib/features/auth/views/phone_input_screen.dart`.
   - Re-enable PNP Emergency Dispatch when field testing is ready (`_isPnpDispatchPaused = false` in `web_client/lib/main.dart`).
 
 ---
 
 ### Phase 4: Mobile App Store Build & Release (`mobile_client`)
 - [ ] **Create Production Android Keystore:**
-  Generate the release signing key in PowerShell:
+  Generate the release signing key from the repository root:
   ```powershell
-  keytool -genkey -v -keystore c:\Users\MSI\Desktop\Flutter\PasadaNorte\mobile_client\android\upload-keystore.jks -keyalg RSA -keysize 2048 -validity 10000 -alias upload
+  keytool -genkey -v -keystore mobile_client/android/upload-keystore.jks -keyalg RSA -keysize 2048 -validity 10000 -alias upload
   ```
 - [ ] **Configure `android/key.properties`:**
   Store the keystore path and passwords securely (never commit to GitHub).
 - [ ] **Update Package Name & Versioning:**
-  In `mobile_client/pubspec.yaml`:
-  ```yaml
-  version: 1.0.0+1
-  ```
+  Bump `version:` in `mobile_client/pubspec.yaml` (currently `1.1.15+17`) and update `mobile_client/test/app_version_test.dart` to match.
 - [ ] **Verify Required Android Permissions (`AndroidManifest.xml`):**
   - `ACCESS_FINE_LOCATION` & `ACCESS_COARSE_LOCATION` (GPS road navigation)
   - `CAMERA` (1:1 Face Verification & ID Upload)
+  - `RECORD_AUDIO` (In-app WebRTC Wi-Fi/Data voice calling)
   - `FOREGROUND_SERVICE_LOCATION` (Active trip tracking when screen is turned off)
   - `INTERNET` (Cloud communication)
-- [ ] **Compile Android App Bundle (AAB):**
+- [ ] **Compile Android Release APK / App Bundle (AAB):**
   ```powershell
-  cd c:\Users\MSI\Desktop\Flutter\PasadaNorte\mobile_client
+  cd mobile_client
   flutter clean
   flutter pub get
+  flutter build apk --release --no-tree-shake-icons
+  # Or Play Store App Bundle:
   flutter build appbundle --release --no-tree-shake-icons
   ```
-  The production file is generated at `mobile_client/build/app/outputs/bundle/release/app-release.aab`.
+  Outputs are written to `mobile_client/build/app/outputs/flutter-apk/app-release.apk` and `mobile_client/build/app/outputs/bundle/release/app-release.aab`.
 - [ ] **Google Play Console Submission:**
   Upload `.aab`, app screenshots, and privacy policy URL describing RA 10173 compliance.
 
 ---
 
 ### Phase 5: Web Admin Portal Hosting (`web_client`)
-- [ ] **Compile Production Web Artifacts:**
+- [x] **Automated GitHub Pages Deployment:**
+  Pushing to `main` triggers [`.github/workflows/deploy_web_client.yml`](.github/workflows/deploy_web_client.yml) and publishes `web_client` live to `https://coding-water.github.io/PasadaNorte/`.
+- [ ] **Compile Production Web Artifacts (Manual / Municipal Host):**
   ```powershell
-  cd c:\Users\MSI\Desktop\Flutter\PasadaNorte\web_client
+  cd web_client
   flutter clean
   flutter pub get
   flutter build web --release --no-tree-shake-icons
@@ -221,11 +221,13 @@ flowchart TD
 
 ## 6. Official Fare Formula Quick Reference (Laoag City Ord. 2023-005)
 
-$$\text{Regular Upfront Fare} = ₱20.00 + \max\left(0, \text{Distance (km)} - 1.0\right) \times ₱5.00$$
+| Distance Bracket | Regular | Student / Senior / PWD (20% Statutory) | Children (5–12 yrs) |
+| :--- | :---: | :---: | :---: |
+| **1st km (Base)** | ₱20.00 | ₱15.00 | ₱10.00 |
+| **2nd – 4th km** | +₱3.00 / km | +₱2.40 / km | +₱1.50 / km |
+| **5th+ km (Intra-City, `<= 8 km`)** | +₱5.00 / km | +₱4.00 / km | +₱2.50 / km |
 
-$$\text{Discounted Fare (Student / Senior / PWD)} = ₱16.00 + \max\left(0, \text{Distance (km)} - 1.0\right) \times ₱4.00$$
-
-*(All discounts are 20% statutory shares under RA 11314 and RA 9994).*
+*(Inter-municipality trips `> 8 km` to neighboring Ilocos Norte towns automatically apply the out-of-town highway tier in `FareCalculatorService`. Statutory discounts comply with RA 11314 and RA 9994.)*
 
 ---
 
