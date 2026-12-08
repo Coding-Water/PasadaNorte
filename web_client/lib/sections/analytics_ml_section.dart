@@ -112,15 +112,15 @@ extension _AnalyticsMlSection on _WebAdminDashboardState {
                 _buildOperationalMetricCard(
                   title: 'Driver Approval Rate',
                   value: approvalRate,
-                  dateLabel: 'Live MINC Audit',
+                  dateLabel: 'All applications',
                   trendLabel: '$approvedApps of ${_driverApplications.length} approved',
                   trendPositive: true,
                   sparklineType: SparklineType.mildRise,
                 ),
                 _buildOperationalMetricCard(
-                  title: 'Registered Biometric Users',
+                  title: 'Registered Users',
                   value: '${_flaggedVerifications.length}',
-                  dateLabel: 'Live Supabase Users',
+                  dateLabel: 'Live database',
                   trendLabel: '${_flaggedVerifications.where((v) => v['status'] == 'approved').length} verified accounts',
                   trendPositive: true,
                   sparklineType: SparklineType.steadyRise,
@@ -256,7 +256,7 @@ extension _AnalyticsMlSection on _WebAdminDashboardState {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     const Text(
-                      'Live Zone Demand & ML Forecasts',
+                      'Zone Demand & Forecast',
                       style: TextStyle(
                         fontSize: 18,
                         fontWeight: FontWeight.w800,
@@ -364,7 +364,7 @@ extension _AnalyticsMlSection on _WebAdminDashboardState {
                 mainAxisAlignment: MainAxisAlignment.spaceBetween,
                 children: [
                   const Text(
-                    'Laoag City 10-Zone Live Demand & Hourly ML Forecasts',
+                    'Laoag City Zone Demand',
                     style:
                         TextStyle(fontSize: 15, fontWeight: FontWeight.w800),
                   ),

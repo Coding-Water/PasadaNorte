@@ -38,7 +38,7 @@ class PasadaNorteWebAdminApp extends StatelessWidget {
   Widget build(BuildContext context) {
     return MaterialApp(
       debugShowCheckedModeBanner: false,
-      title: 'PasadaNorte - Laoag City TODA & MINC Web Command Center',
+      title: 'PasadaNorte Admin',
       theme: WebTheme.lightTheme,
       home: const _WebAdminAuthGate(),
     );
@@ -249,7 +249,7 @@ class _WebAdminAuthGateState extends State<_WebAdminAuthGate> {
                     ),
                     const SizedBox(height: 12),
                     const Text(
-                      'PasadaNorte Command Center',
+                      'PasadaNorte Admin',
                       textAlign: TextAlign.center,
                       style: TextStyle(
                         fontSize: 20,
@@ -259,7 +259,7 @@ class _WebAdminAuthGateState extends State<_WebAdminAuthGate> {
                     ),
                     const SizedBox(height: 4),
                     Text(
-                      'Sign in with your Laoag MINC Administrator account',
+                      'Sign in with your administrator account',
                       textAlign: TextAlign.center,
                       style: TextStyle(
                         fontSize: 13,
@@ -2970,12 +2970,12 @@ class _WebAdminDashboardState extends State<WebAdminDashboard> {
                       scrollDirection: Axis.horizontal,
                       child: Row(
                         children: [
-                          _buildSubTab(0, 'Organization Overview'),
-                          _buildSubTab(1, 'ML Demand Radar'),
-                          _buildSubTab(2, 'TODA Pila Queues'),
-                          _buildSubTab(3, 'Fare Compliance (Ord. 2023-005)'),
-                          _buildSubTab(4, 'Fleet & Tricycles'),
-                          _buildSubTab(5, 'Training Data Export'),
+                          _buildSubTab(0, 'Overview'),
+                          _buildSubTab(1, 'Demand Forecast'),
+                          _buildSubTab(2, 'Pila Queues'),
+                          _buildSubTab(3, 'Fare Compliance'),
+                          _buildSubTab(4, 'Fleet'),
+                          _buildSubTab(5, 'Data Export'),
                         ],
                       ),
                     ),
@@ -3137,16 +3137,16 @@ class _WebAdminDashboardState extends State<WebAdminDashboard> {
                     : null,
               ),
               _buildSidebarItem(
-                  Icons.format_list_numbered_rounded, 'TODA Pila Queue Board',
+                  Icons.format_list_numbered_rounded, 'Pila Queue',
                   collapsed: collapsed, inDrawer: inDrawer),
               const SizedBox(height: 12),
               if (!collapsed)
-                _buildSidebarSectionLabel('PARATRANSIT OPERATIONS'),
+                _buildSidebarSectionLabel('OPERATIONS'),
               _buildSidebarItem(
-                  Icons.psychology_outlined, 'ML Demand Forecasts',
+                  Icons.trending_up_rounded, 'Demand Forecast',
                   collapsed: collapsed, inDrawer: inDrawer),
               _buildSidebarItem(
-                  Icons.map_outlined, 'Laoag 10-Zone Map & Heatmap',
+                  Icons.map_outlined, 'Zone Map & Heatmap',
                   collapsed: collapsed, inDrawer: inDrawer),
               _buildSidebarItem(Icons.local_taxi_outlined, 'TODA Stations',
                   collapsed: collapsed, inDrawer: inDrawer),
@@ -3154,11 +3154,11 @@ class _WebAdminDashboardState extends State<WebAdminDashboard> {
                   Icons.pin_drop_outlined, 'Places & Landmarks',
                   collapsed: collapsed, inDrawer: inDrawer),
               _buildSidebarItem(
-                  Icons.payments_outlined, 'Fare Matrix (Ord. 2023-005)',
+                  Icons.payments_outlined, 'Fare Rates',
                   collapsed: collapsed, inDrawer: inDrawer),
               const SizedBox(height: 12),
               if (!collapsed)
-                _buildSidebarSectionLabel('ORGANIZATION MANAGEMENT'),
+                _buildSidebarSectionLabel('MANAGEMENT'),
               _buildSidebarItem(
                   Icons.people_outline_rounded, 'Directory & Drivers',
                   collapsed: collapsed, inDrawer: inDrawer),
@@ -3316,17 +3316,17 @@ class _WebAdminDashboardState extends State<WebAdminDashboard> {
         return Icons.assignment_outlined;
       case 'Incident Reports & History':
         return Icons.fact_check_outlined;
-      case 'TODA Pila Queue Board':
+      case 'Pila Queue':
         return Icons.format_list_numbered_rounded;
-      case 'ML Demand Forecasts':
+      case 'Demand Forecast':
         return Icons.psychology_outlined;
-      case 'Laoag 10-Zone Map & Heatmap':
+      case 'Zone Map & Heatmap':
         return Icons.map_outlined;
       case 'TODA Stations':
         return Icons.local_taxi_outlined;
       case 'Places & Landmarks':
         return Icons.pin_drop_outlined;
-      case 'Fare Matrix (Ord. 2023-005)':
+      case 'Fare Rates':
         return Icons.payments_outlined;
       case 'Directory & Drivers':
         return Icons.people_outline_rounded;
@@ -3356,17 +3356,17 @@ class _WebAdminDashboardState extends State<WebAdminDashboard> {
         return _buildDispatchAuditView();
       case 'Incident Reports & History':
         return _buildIncidentReportsHistoryView();
-      case 'TODA Pila Queue Board':
+      case 'Pila Queue':
         return _buildTodaQueueBoardView();
-      case 'ML Demand Forecasts':
+      case 'Demand Forecast':
         return _buildMlDemandView();
-      case 'Laoag 10-Zone Map & Heatmap':
+      case 'Zone Map & Heatmap':
         return _buildLaoagMapCanvasView();
       case 'TODA Stations':
         return _buildTodaStationsView();
       case 'Places & Landmarks':
         return _buildPlacesPinEditorView();
-      case 'Fare Matrix (Ord. 2023-005)':
+      case 'Fare Rates':
         return _buildFareMatrixView();
       case 'Directory & Drivers':
         return _buildDirectoryView();

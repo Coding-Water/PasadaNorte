@@ -100,8 +100,8 @@ void main() {
       );
       await tester.pump(const Duration(seconds: 1));
 
-      expect(find.text('OFFLINE • TAP TO GO'), findsOneWidget);
-      expect(find.text('ONLINE • DUTY ACTIVE'), findsNothing);
+      expect(find.text('Offline • Tap to go online'), findsOneWidget);
+      expect(find.text('Online'), findsNothing);
       expect(find.text('Not in Pila • Outside Bay'), findsOneWidget);
       expect(find.textContaining('Pila #1'), findsNothing);
     });

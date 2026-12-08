@@ -225,8 +225,7 @@ class _FaceScanScreenState extends State<FaceScanScreen>
       if (inputImage == null) {
         if (mounted) {
           setState(() {
-            _liveFeedbackHint =
-                'Unsupported camera frame (planes=${image.planes.length}, fmt=${image.format.raw})';
+            _liveFeedbackHint = 'Adjusting camera... hold steady';
           });
         }
         return;
@@ -238,11 +237,11 @@ class _FaceScanScreenState extends State<FaceScanScreen>
       if (e.code == 'InputImageConverterError' && !_usingPhotoPollingFallback) {
         await _switchToPhotoPollingLiveness();
       } else if (mounted) {
-        setState(() => _liveFeedbackHint = 'Face detector error: ${e.message ?? e.code}');
+        setState(() => _liveFeedbackHint = 'Hold still in a well-lit area');
       }
-    } catch (e) {
+    } catch (_) {
       if (mounted) {
-        setState(() => _liveFeedbackHint = 'Face detector error: $e');
+        setState(() => _liveFeedbackHint = 'Hold still in a well-lit area');
       }
     } finally {
       _isProcessingFrame = false;
@@ -285,9 +284,9 @@ class _FaceScanScreenState extends State<FaceScanScreen>
         final inputImage = InputImage.fromFilePath(shot.path);
         final faces = await _faceDetector!.processImage(inputImage);
         await _handleDetectedFaces(faces, capturedPhotoPath: shot.path);
-      } catch (e) {
+      } catch (_) {
         if (mounted) {
-          setState(() => _liveFeedbackHint = 'Liveness capture error: $e');
+          setState(() => _liveFeedbackHint = 'Keep your face steady inside the oval');
         }
       } finally {
         if (shot != null && _livenessStep != _LivenessStep.completed) {
@@ -612,162 +611,228 @@ class _FaceScanScreenState extends State<FaceScanScreen>
       context: context,
       barrierDismissible: false,
       builder: (context) => AlertDialog(
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(22)),
-        title: Row(
-          children: [
-            Icon(
-              approved ? Icons.verified_rounded : Icons.admin_panel_settings_rounded,
-              color: approved ? AppTheme.accentEmerald : Colors.amber.shade800,
-              size: 28,
-            ),
-            const SizedBox(width: 8),
-            Expanded(
-              child: Text(
-                approved ? '1:1 Face Match Verified' : 'Referred to Admin Review',
-                style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w800),
-              ),
-            ),
-          ],
-        ),
+        backgroundColor: Colors.white,
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(24)),
+        contentPadding: const EdgeInsets.fromLTRB(24, 24, 24, 16),
         content: Column(
           mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Text(
-              result.decisionNote,
-              style: const TextStyle(fontSize: 13),
-            ),
-            const SizedBox(height: 12),
             Container(
-              padding: const EdgeInsets.all(12),
+              width: 60,
+              height: 60,
               decoration: BoxDecoration(
-                color: approved ? const Color(0xFFF0FDF4) : Colors.amber.shade50,
+                color: approved
+                    ? AppTheme.accentEmeraldLight
+                    : const Color(0xFFFEF3C7),
+                shape: BoxShape.circle,
+              ),
+              child: Icon(
+                approved ? Icons.verified_rounded : Icons.schedule_rounded,
+                color: approved
+                    ? AppTheme.accentEmerald
+                    : const Color(0xFFD97706),
+                size: 32,
+              ),
+            ),
+            const SizedBox(height: 14),
+            Text(
+              approved ? 'Identity Verified' : 'Referred to Admin Review',
+              textAlign: TextAlign.center,
+              style: const TextStyle(
+                fontSize: 18,
+                fontWeight: FontWeight.w800,
+                color: AppTheme.primarySlate,
+              ),
+            ),
+            const SizedBox(height: 6),
+            Text(
+              approved
+                  ? 'Your live selfie matched your uploaded ID.'
+                  : 'Your selfie has been submitted for quick manual verification.',
+              textAlign: TextAlign.center,
+              style: TextStyle(
+                fontSize: 13.5,
+                color: Colors.grey.shade600,
+                height: 1.4,
+              ),
+            ),
+            const SizedBox(height: 16),
+            Container(
+              width: double.infinity,
+              padding: const EdgeInsets.all(14),
+              decoration: BoxDecoration(
+                color: const Color(0xFFF8FAFC),
                 borderRadius: BorderRadius.circular(14),
-                border: Border.all(
-                  color: approved ? AppTheme.accentEmerald : Colors.amber.shade400,
-                ),
+                border: Border.all(color: Colors.grey.shade200),
               ),
               child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Text(
-                    '• 1:1 Cosine Similarity: ${result.similarityScorePercent.toStringAsFixed(1)}%',
-                    style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 12.5),
+                  _resultMetaRow(
+                    'Face Match',
+                    '${result.similarityScorePercent.toStringAsFixed(0)}%',
+                    valueColor: approved
+                        ? AppTheme.accentEmeraldDark
+                        : const Color(0xFFB45309),
                   ),
-                  Text(
-                    '• Processing Latency: ${(result.processingTimeMs / 1000).toStringAsFixed(2)}s (Target < 3.0s)',
-                    style: const TextStyle(fontSize: 12),
-                  ),
-                  if (widget.role == UserRole.rider)
-                    Text(
-                      '• Locked Fare Tier: ${widget.passengerCategory.name.toUpperCase()} (${widget.idType})',
-                      style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 12),
+                  const SizedBox(height: 8),
+                  _resultMetaRow('ID Submitted', widget.idType),
+                  if (widget.role == UserRole.driver &&
+                      widget.vehicleDocumentationPhotos.isNotEmpty) ...[
+                    const SizedBox(height: 8),
+                    _resultMetaRow(
+                      'Vehicle Photos',
+                      '${widget.vehicleDocumentationPhotos.length}/4 angles',
                     ),
-                  if (widget.role == UserRole.driver)
-                    Text(
-                      '• Vehicle Documentation: ${widget.vehicleDocumentationPhotos.length}/4 Angles Submitted (Front, Back, Left, Right)',
-                      style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 12),
-                    ),
-                  Text(
-                    '• Status: ${approved ? "Approved (FAR <= 1% Target)" : "Pending TODA/MINC Web Portal Review"}',
-                    style: TextStyle(
-                      fontWeight: FontWeight.bold,
-                      fontSize: 12,
-                      color: approved ? Colors.green.shade900 : Colors.amber.shade900,
-                    ),
+                  ],
+                  const SizedBox(height: 8),
+                  _resultMetaRow(
+                    'Status',
+                    approved ? 'Verified' : 'Pending Review',
+                    valueColor: approved
+                        ? AppTheme.accentEmeraldDark
+                        : const Color(0xFFB45309),
                   ),
                 ],
               ),
             ),
           ],
         ),
+        actionsPadding: const EdgeInsets.fromLTRB(24, 0, 24, 20),
         actions: [
-          ElevatedButton(
-            onPressed: () {
-              Navigator.pop(context);
-              if (widget.returnToCallerOnComplete) {
-                Navigator.pop(context, result);
-                return;
-              }
-              if (widget.role == UserRole.driver) {
-                if (widget.isResubmissionRedo) {
-                  unawaited(
-                    SupabaseService.resubmitDriverFaceScan(
-                      phoneNumber: widget.phoneNumber,
-                    ),
-                  );
+          SizedBox(
+            width: double.infinity,
+            height: 48,
+            child: ElevatedButton(
+              onPressed: () {
+                Navigator.pop(context);
+                if (widget.returnToCallerOnComplete) {
+                  Navigator.pop(context, result);
+                  return;
                 }
-                unawaited(
-                  SessionCacheService.saveDriverSession(
-                    phoneNumber: widget.phoneNumber,
-                    fullName: widget.fullName,
-                    isPendingReview: true,
-                  ),
-                );
-                Navigator.pushAndRemoveUntil(
-                  context,
-                  MaterialPageRoute(
-                    builder: (context) => DriverApplicationStatusScreen(
+                if (widget.role == UserRole.driver) {
+                  if (widget.isResubmissionRedo) {
+                    unawaited(
+                      SupabaseService.resubmitDriverFaceScan(
+                        phoneNumber: widget.phoneNumber,
+                      ),
+                    );
+                  }
+                  unawaited(
+                    SessionCacheService.saveDriverSession(
                       phoneNumber: widget.phoneNumber,
                       fullName: widget.fullName,
-                    ),
-                  ),
-                  (route) => false,
-                );
-              } else {
-                if (widget.isResubmissionRedo) {
-                  unawaited(
-                    SupabaseService.resubmitRiderFaceScan(
-                      phoneNumber: widget.phoneNumber,
-                      result: result,
+                      isPendingReview: true,
                     ),
                   );
-                }
-                unawaited(
-                  SessionCacheService.saveRiderSession(
-                    phoneNumber: widget.phoneNumber,
-                    fullName: widget.fullName,
-                    idType: widget.idType,
-                    isPendingReview: true,
-                  ),
-                );
-                Navigator.pushAndRemoveUntil(
-                  context,
-                  MaterialPageRoute(
-                    builder: (context) => PassengerApplicationStatusScreen(
+                  Navigator.pushAndRemoveUntil(
+                    context,
+                    MaterialPageRoute(
+                      builder: (context) => DriverApplicationStatusScreen(
+                        phoneNumber: widget.phoneNumber,
+                        fullName: widget.fullName,
+                      ),
+                    ),
+                    (route) => false,
+                  );
+                } else {
+                  if (widget.isResubmissionRedo) {
+                    unawaited(
+                      SupabaseService.resubmitRiderFaceScan(
+                        phoneNumber: widget.phoneNumber,
+                        result: result,
+                      ),
+                    );
+                  }
+                  unawaited(
+                    SessionCacheService.saveRiderSession(
                       phoneNumber: widget.phoneNumber,
                       fullName: widget.fullName,
-                      passengerCategory: widget.passengerCategory,
                       idType: widget.idType,
-                      idPhotoPath: widget.idPhotoPath,
-                      profilePhotoPath: widget.profilePhotoPath,
+                      isPendingReview: true,
                     ),
-                  ),
-                  (route) => false,
-                );
-              }
-            },
-            style: ElevatedButton.styleFrom(
-              backgroundColor: AppTheme.accentEmerald,
-              foregroundColor: Colors.white,
-              shape: const StadiumBorder(),
+                  );
+                  Navigator.pushAndRemoveUntil(
+                    context,
+                    MaterialPageRoute(
+                      builder: (context) => PassengerApplicationStatusScreen(
+                        phoneNumber: widget.phoneNumber,
+                        fullName: widget.fullName,
+                        passengerCategory: widget.passengerCategory,
+                        idType: widget.idType,
+                        idPhotoPath: widget.idPhotoPath,
+                        profilePhotoPath: widget.profilePhotoPath,
+                      ),
+                    ),
+                    (route) => false,
+                  );
+                }
+              },
+              style: ElevatedButton.styleFrom(
+                backgroundColor: AppTheme.accentEmerald,
+                foregroundColor: Colors.white,
+                elevation: 0,
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(14),
+                ),
+              ),
+              child: Text(
+                approved ? 'Continue' : 'View Application Status',
+                style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 15),
+              ),
             ),
-            child: Text(approved ? 'Continue to PasadaNorte' : 'View Application Status'),
           ),
         ],
       ),
     );
   }
 
+  Widget _resultMetaRow(String label, String value, {Color? valueColor}) {
+    return Row(
+      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+      children: [
+        Text(
+          label,
+          style: TextStyle(fontSize: 12.5, color: Colors.grey.shade600),
+        ),
+        Flexible(
+          child: Text(
+            value,
+            textAlign: TextAlign.right,
+            overflow: TextOverflow.ellipsis,
+            style: TextStyle(
+              fontSize: 12.5,
+              fontWeight: FontWeight.w700,
+              color: valueColor ?? AppTheme.primarySlate,
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
+    final isDarkCameraStage = _inLivenessStage;
     return Scaffold(
-      backgroundColor: Colors.white,
+      backgroundColor: isDarkCameraStage ? const Color(0xFF0F172A) : Colors.white,
       appBar: AppBar(
-        backgroundColor: Colors.white,
+        backgroundColor: isDarkCameraStage ? const Color(0xFF0F172A) : Colors.white,
         elevation: 0,
+        centerTitle: true,
+        title: Text(
+          isDarkCameraStage ? 'Face Verification' : '',
+          style: const TextStyle(
+            color: Colors.white,
+            fontSize: 16,
+            fontWeight: FontWeight.w700,
+          ),
+        ),
         leading: IconButton(
-          icon: const Icon(Icons.arrow_back_ios_new_rounded, color: AppTheme.primarySlate, size: 20),
+          icon: Icon(
+            Icons.arrow_back_ios_new_rounded,
+            color: isDarkCameraStage ? Colors.white : AppTheme.primarySlate,
+            size: 20,
+          ),
           onPressed: () {
             if (_inLivenessStage && !_isScanning) {
               _livenessTimer?.cancel();
@@ -794,15 +859,34 @@ class _FaceScanScreenState extends State<FaceScanScreen>
     return LayoutBuilder(
       builder: (context, constraints) {
         return SingleChildScrollView(
-          padding: const EdgeInsets.symmetric(horizontal: 28.0, vertical: 16.0),
+          padding: const EdgeInsets.symmetric(horizontal: 24.0, vertical: 12.0),
           child: ConstrainedBox(
             constraints: BoxConstraints(
-              minHeight: math.max(0, constraints.maxHeight - 32.0),
+              minHeight: math.max(0, constraints.maxHeight - 24.0),
             ),
             child: IntrinsicHeight(
               child: Column(
                 children: [
-                  const SizedBox(height: 12),
+                  const SizedBox(height: 8),
+                  Container(
+                    width: 152,
+                    height: 152,
+                    decoration: BoxDecoration(
+                      shape: BoxShape.circle,
+                      color: const Color(0xFFF0FDF4),
+                      border: Border.all(
+                        color: AppTheme.accentEmerald,
+                        width: 3,
+                      ),
+                    ),
+                    child: ClipOval(
+                      child: CustomPaint(
+                        size: const Size(152, 152),
+                        painter: _PasadaNorteFaceVectorPainter(),
+                      ),
+                    ),
+                  ),
+                  const SizedBox(height: 24),
                   const Text(
                     'Take a selfie to verify your identity',
                     textAlign: TextAlign.center,
@@ -813,43 +897,42 @@ class _FaceScanScreenState extends State<FaceScanScreen>
                       letterSpacing: -0.3,
                     ),
                   ),
-                  const SizedBox(height: 28),
+                  const SizedBox(height: 8),
+                  Text(
+                    'We match your live selfie with your uploaded ID to keep accounts safe.',
+                    textAlign: TextAlign.center,
+                    style: TextStyle(
+                      fontSize: 14,
+                      color: Colors.grey.shade600,
+                      height: 1.45,
+                    ),
+                  ),
+                  const SizedBox(height: 24),
                   Container(
-                    width: 196,
-                    height: 196,
+                    width: double.infinity,
+                    padding: const EdgeInsets.all(16),
                     decoration: BoxDecoration(
-                      shape: BoxShape.circle,
-                      color: Colors.white,
-                      border: Border.all(
-                        color: AppTheme.accentEmerald,
-                        width: 4,
-                      ),
+                      color: const Color(0xFFF8FAFC),
+                      borderRadius: BorderRadius.circular(18),
+                      border: Border.all(color: Colors.grey.shade200),
                     ),
-                    child: ClipOval(
-                      child: CustomPaint(
-                        size: const Size(196, 196),
-                        painter: _PasadaNorteFaceVectorPainter(),
-                      ),
-                    ),
-                  ),
-                  const SizedBox(height: 28),
-                  const Text(
-                    'Your selfie will be compared with your uploaded ID to verify your account.',
-                    textAlign: TextAlign.center,
-                    style: TextStyle(
-                      fontSize: 14,
-                      color: Color(0xFF4B5563),
-                      height: 1.5,
-                    ),
-                  ),
-                  const SizedBox(height: 16),
-                  const Text(
-                    "Make sure your selfie is within the frame and you're in a well-lit area.\nRemove anything on your face like a face mask or sunglasses.",
-                    textAlign: TextAlign.center,
-                    style: TextStyle(
-                      fontSize: 14,
-                      color: Color(0xFF4B5563),
-                      height: 1.5,
+                    child: Column(
+                      children: [
+                        _introChecklistRow(
+                          Icons.wb_sunny_outlined,
+                          'Stand in a bright, well-lit area',
+                        ),
+                        const SizedBox(height: 12),
+                        _introChecklistRow(
+                          Icons.face_retouching_off_outlined,
+                          'Remove masks, hats, or sunglasses',
+                        ),
+                        const SizedBox(height: 12),
+                        _introChecklistRow(
+                          Icons.center_focus_strong_outlined,
+                          'Follow 3 quick steps: tilt left, right, then blink',
+                        ),
+                      ],
                     ),
                   ),
                   const Spacer(),
@@ -863,7 +946,9 @@ class _FaceScanScreenState extends State<FaceScanScreen>
                         backgroundColor: AppTheme.accentEmerald,
                         foregroundColor: Colors.white,
                         elevation: 0,
-                        shape: const StadiumBorder(),
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(16),
+                        ),
                         textStyle: const TextStyle(
                           fontSize: 16,
                           fontWeight: FontWeight.w700,
@@ -882,40 +967,112 @@ class _FaceScanScreenState extends State<FaceScanScreen>
     );
   }
 
+  Widget _introChecklistRow(IconData icon, String text) {
+    return Row(
+      children: [
+        Container(
+          width: 34,
+          height: 34,
+          decoration: BoxDecoration(
+            color: AppTheme.accentEmeraldLight,
+            borderRadius: BorderRadius.circular(10),
+          ),
+          child: Icon(icon, size: 18, color: AppTheme.accentEmeraldDark),
+        ),
+        const SizedBox(width: 12),
+        Expanded(
+          child: Text(
+            text,
+            style: const TextStyle(
+              fontSize: 13.5,
+              fontWeight: FontWeight.w600,
+              color: AppTheme.primarySlate,
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+
   Widget _buildLivenessStage() {
     final isComplete = _result != null;
+    final int activeStepIndex = switch (_livenessStep) {
+      _LivenessStep.tiltLeft => 0,
+      _LivenessStep.tiltRight => 1,
+      _LivenessStep.blinkOnce => 2,
+      _LivenessStep.completed => 3,
+    };
+    final IconData stepIcon = switch (_livenessStep) {
+      _LivenessStep.tiltLeft => Icons.rotate_left_rounded,
+      _LivenessStep.tiltRight => Icons.rotate_right_rounded,
+      _LivenessStep.blinkOnce => Icons.remove_red_eye_outlined,
+      _LivenessStep.completed => Icons.verified_user_rounded,
+    };
     final bottomPrompt = switch (_livenessStep) {
       _LivenessStep.tiltLeft => 'Tilt left',
       _LivenessStep.tiltRight => 'Now tilt right',
       _LivenessStep.blinkOnce => 'Face forward and blink',
       _LivenessStep.completed => isComplete
-          ? '${_result!.similarityScorePercent.toStringAsFixed(1)}% Match'
+          ? '${_result!.similarityScorePercent.toStringAsFixed(0)}% Match'
           : 'Verifying your selfie...',
     };
 
     return LayoutBuilder(
       builder: (context, constraints) {
         return SingleChildScrollView(
-          padding: const EdgeInsets.symmetric(horizontal: 24.0, vertical: 16.0),
+          padding: const EdgeInsets.symmetric(horizontal: 24.0, vertical: 10.0),
           child: ConstrainedBox(
             constraints: BoxConstraints(
-              minHeight: math.max(0, constraints.maxHeight - 32.0),
+              minHeight: math.max(0, constraints.maxHeight - 20.0),
             ),
             child: IntrinsicHeight(
               child: Column(
                 children: [
-                  const SizedBox(height: 16),
+                  // 3-step progress pills
+                  Row(
+                    children: List.generate(3, (idx) {
+                      final done = activeStepIndex > idx;
+                      final current = activeStepIndex == idx;
+                      return Expanded(
+                        child: Container(
+                          height: 4.5,
+                          margin: EdgeInsets.only(right: idx < 2 ? 8 : 0),
+                          decoration: BoxDecoration(
+                            borderRadius: BorderRadius.circular(6),
+                            color: done
+                                ? AppTheme.accentEmerald
+                                : current
+                                    ? AppTheme.accentEmerald.withValues(alpha: 0.55)
+                                    : Colors.white.withValues(alpha: 0.16),
+                          ),
+                        ),
+                      );
+                    }),
+                  ),
+                  const SizedBox(height: 10),
+                  Text(
+                    activeStepIndex < 3
+                        ? 'Step ${activeStepIndex + 1} of 3'
+                        : 'Comparing with your ID...',
+                    style: TextStyle(
+                      fontSize: 12.5,
+                      fontWeight: FontWeight.w600,
+                      color: Colors.white.withValues(alpha: 0.72),
+                    ),
+                  ),
+                  const SizedBox(height: 22),
+                  // Large high-contrast biometric oval viewfinder
                   Center(
                     child: SizedBox(
-                      width: 240,
-                      height: 296,
+                      width: 262,
+                      height: 326,
                       child: AnimatedBuilder(
                         animation: _progressController,
                         builder: (context, child) {
                           return CustomPaint(
                             painter: _OvalProgressBorderPainter(
                               progress: _progressAnimation.value,
-                              trackColor: const Color(0xFFE5E7EB),
+                              trackColor: Colors.white.withValues(alpha: 0.18),
                               progressColor: isComplete && !_result!.isApproved
                                   ? Colors.amber
                                   : AppTheme.accentEmerald,
@@ -924,9 +1081,9 @@ class _FaceScanScreenState extends State<FaceScanScreen>
                           );
                         },
                         child: Container(
-                          margin: const EdgeInsets.all(6),
+                          margin: const EdgeInsets.all(7),
                           decoration: BoxDecoration(
-                            color: const Color(0xFFF7F8FA),
+                            color: const Color(0xFF1E293B),
                             borderRadius: BorderRadius.circular(140),
                           ),
                           clipBehavior: Clip.antiAlias,
@@ -937,42 +1094,61 @@ class _FaceScanScreenState extends State<FaceScanScreen>
                   ),
                   const Spacer(),
                   const SizedBox(height: 24),
+                  // Floating action prompt card
                   Container(
                     width: double.infinity,
                     padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 18),
                     decoration: BoxDecoration(
-                      color: AppTheme.accentEmeraldLight,
+                      color: const Color(0xFF1E293B),
                       borderRadius: BorderRadius.circular(20),
                       border: Border.all(
-                        color: AppTheme.accentEmerald.withValues(alpha: 0.35),
+                        color: AppTheme.accentEmerald.withValues(alpha: 0.45),
                       ),
                     ),
-                    child: Column(
+                    child: Row(
                       children: [
-                        Text(
-                          bottomPrompt,
-                          textAlign: TextAlign.center,
-                          style: const TextStyle(
-                            fontSize: 20,
-                            fontWeight: FontWeight.w800,
-                            color: AppTheme.accentEmeraldDark,
+                        Container(
+                          width: 44,
+                          height: 44,
+                          decoration: BoxDecoration(
+                            color: AppTheme.accentEmerald.withValues(alpha: 0.18),
+                            borderRadius: BorderRadius.circular(12),
+                          ),
+                          child: Icon(
+                            stepIcon,
+                            color: AppTheme.accentEmerald,
+                            size: 24,
                           ),
                         ),
-                        const SizedBox(height: 4),
-                        Text(
-                          _liveFeedbackHint,
-                          textAlign: TextAlign.center,
-                          style: TextStyle(
-                            fontSize: 12.5,
-                            color: AppTheme.accentEmeraldDark.withValues(alpha: 0.8),
-                            fontWeight: FontWeight.w500,
+                        const SizedBox(width: 14),
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                bottomPrompt,
+                                style: const TextStyle(
+                                  fontSize: 18,
+                                  fontWeight: FontWeight.w800,
+                                  color: Colors.white,
+                                ),
+                              ),
+                              const SizedBox(height: 3),
+                              Text(
+                                _liveFeedbackHint,
+                                style: TextStyle(
+                                  fontSize: 12.5,
+                                  color: Colors.white.withValues(alpha: 0.72),
+                                  fontWeight: FontWeight.w500,
+                                ),
+                              ),
+                            ],
                           ),
                         ),
                       ],
                     ),
                   ),
                   const SizedBox(height: 12),
-                  const SizedBox(height: 8),
                 ],
               ),
             ),
@@ -990,9 +1166,9 @@ class _FaceScanScreenState extends State<FaceScanScreen>
           CircularProgressIndicator(color: AppTheme.accentEmerald),
           SizedBox(height: 16),
           Text(
-            'Checking 1:1 match...',
+            'Matching your face...',
             style: TextStyle(
-              color: AppTheme.primarySlate,
+              color: Colors.white,
               fontWeight: FontWeight.w600,
               fontSize: 13.5,
             ),

@@ -1396,7 +1396,7 @@ class _DriverActiveTripScreenState extends State<DriverActiveTripScreen>
                           mainAxisAlignment: MainAxisAlignment.spaceBetween,
                           children: [
                             Text(
-                              'Base First Km (City Ord. 2023-005)',
+                              'Base Fare (First 1 km)',
                               style: TextStyle(color: Colors.grey.shade600, fontSize: 12),
                             ),
                             Text(

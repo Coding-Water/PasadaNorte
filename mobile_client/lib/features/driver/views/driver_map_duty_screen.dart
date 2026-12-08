@@ -35,7 +35,6 @@ class _DriverMapDutyScreenState extends State<DriverMapDutyScreen>
     with WidgetsBindingObserver {
   int _currentIndex = 0;
   bool _isOnline = false;
-  bool _simulateNetworkDropFailSafe = false; // ISO/IEC 25010:2023 operational fail-safe during mobile data loss
   bool _showHotspots = false; // Default OFF so driver map is clean and does not cause dizziness
   bool _isHybridSatellite = false; // Google Roadmap vs Google Hybrid Satellite
   LatLng _driverLocation = LocationService.cachedUserHomeLocation.latLng;
@@ -1262,7 +1261,7 @@ class _DriverMapDutyScreenState extends State<DriverMapDutyScreen>
                         ),
                       ),
                       Text(
-                        'Laoag City Paratransit • City Ord. 2023-005',
+                        'Laoag City TODA',
                         style: TextStyle(color: Colors.grey.shade600, fontSize: 12),
                       ),
                     ],
@@ -1603,31 +1602,31 @@ class _DriverMapDutyScreenState extends State<DriverMapDutyScreen>
                     children: [
                       _buildPilaInfoRow(
                         icon: Icons.store_mall_directory_rounded,
-                        title: 'Terminal Station',
+                        title: 'Terminal',
                         value: DriverStatsService.todaAssociation,
                       ),
                       const Divider(height: 18),
                       _buildPilaInfoRow(
                         icon: Icons.badge_outlined,
-                        title: 'Registered TODA',
+                        title: 'Unit Plate',
                         value: DriverStatsService.bodyNumber == 'Pending'
-                            ? 'Pending MINC Assignment'
-                            : 'Body #${DriverStatsService.bodyNumber}',
+                            ? 'Pending assignment'
+                            : '#${DriverStatsService.bodyNumber}',
                       ),
                       const Divider(height: 18),
                       _buildPilaInfoRow(
                         icon: Icons.verified_user_outlined,
-                        title: 'Geofence Compliance',
-                        value: isQueued ? 'In-Bounds (Within 25m Radius)' : 'Outside Terminal Geofence',
+                        title: 'Station Area',
+                        value: isQueued ? 'Inside station' : 'Outside station',
                         valueColor: isQueued ? const Color(0xFF059669) : const Color(0xFFD97706),
                       ),
                       const Divider(height: 18),
                       _buildPilaInfoRow(
                         icon: Icons.alt_route_rounded,
-                        title: 'Dispatch Order',
+                        title: 'Queue Position',
                         value: isQueued
-                            ? 'FIFO Priority (Rank #$dynamicRank in Line)'
-                            : 'Standby / En Route (Enter bay to queue)',
+                            ? '#$dynamicRank in line'
+                            : 'Not in queue',
                         valueColor: isQueued ? const Color(0xFF059669) : const Color(0xFFD97706),
                       ),
                     ],
@@ -1689,20 +1688,7 @@ class _DriverMapDutyScreenState extends State<DriverMapDutyScreen>
                     ),
                   );
                 }),
-                const SizedBox(height: 12),
-                Row(
-                  children: [
-                    Icon(Icons.info_outline_rounded, size: 16, color: Colors.grey.shade500),
-                    const SizedBox(width: 8),
-                    Expanded(
-                      child: Text(
-                        'Terminal geofence boundaries and calibration are managed by TODA & MINC Administrators via the PasadaNorte Web Command Center.',
-                        style: TextStyle(fontSize: 11, color: Colors.grey.shade600, height: 1.3),
-                      ),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 18),
+                const SizedBox(height: 16),
                 SizedBox(
                   width: double.infinity,
                   child: ElevatedButton(
@@ -2208,27 +2194,16 @@ class _DriverMapDutyScreenState extends State<DriverMapDutyScreen>
                             icon: _isHybridSatellite ? Icons.map_rounded : Icons.satellite_alt_rounded,
                             onTap: () => setState(() => _isHybridSatellite = !_isHybridSatellite),
                           ),
-                          const SizedBox(width: 8),
-                          _buildCircleAction(
-                            icon: _simulateNetworkDropFailSafe
-                                ? Icons.wifi_off_rounded
-                                : Icons.wifi_tethering_rounded,
-                            onTap: () {
-                              setState(() {
-                                _simulateNetworkDropFailSafe = !_simulateNetworkDropFailSafe;
-                              });
-                                                          },
-                          ),
                         ],
                       ),
                       const SizedBox(width: 8),
-                      // Center Uber-Driver-Style Duty Pill
+                      // Center Duty Status Pill
                       Flexible(
                         child: GestureDetector(
                           onTap: _toggleDutyStatus,
                           child: AnimatedContainer(
                             duration: const Duration(milliseconds: 250),
-                            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
+                            padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 10),
                             decoration: BoxDecoration(
                               color: _isOnline ? AppTheme.accentEmerald : AppTheme.primarySlate,
                               borderRadius: BorderRadius.circular(30),
@@ -2247,14 +2222,13 @@ class _DriverMapDutyScreenState extends State<DriverMapDutyScreen>
                                 const SizedBox(width: 6),
                                 Flexible(
                                   child: Text(
-                                    _isOnline ? 'ONLINE • DUTY ACTIVE' : 'OFFLINE • TAP TO GO',
+                                    _isOnline ? 'Online' : 'Offline • Tap to go online',
                                     maxLines: 1,
                                     overflow: TextOverflow.ellipsis,
                                     style: const TextStyle(
                                       color: Colors.white,
                                       fontWeight: FontWeight.w800,
-                                      fontSize: 12,
-                                      letterSpacing: 0.3,
+                                      fontSize: 13,
                                     ),
                                   ),
                                 ),
@@ -2266,30 +2240,6 @@ class _DriverMapDutyScreenState extends State<DriverMapDutyScreen>
                     ],
                   ),
                   const SizedBox(height: 10),
-
-                  // Non-Freezing Offline Fail-Safe Banner (ISO/IEC 25010:2023 Reliability & Operational Safety)
-                  if (_simulateNetworkDropFailSafe)
-                    Container(
-                      margin: const EdgeInsets.only(bottom: 8),
-                      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-                      decoration: BoxDecoration(
-                        color: Colors.amber.shade900,
-                        borderRadius: BorderRadius.circular(14),
-                        boxShadow: const [BoxShadow(color: Colors.black26, blurRadius: 6)],
-                      ),
-                      child: const Row(
-                        children: [
-                          Icon(Icons.shield_rounded, color: Colors.white, size: 18),
-                          SizedBox(width: 8),
-                          Expanded(
-                            child: Text(
-                              'FAIL-SAFE MODE (ISO/IEC 25010:2023): Mobile data lost in transit. Active trip & Pila rank cached locally; non-freezing alert prevents driver distraction.',
-                              style: TextStyle(color: Colors.white, fontSize: 11, fontWeight: FontWeight.w700),
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
 
                   // Driver Metrics Quick Action Bar (Clean White Architecture)
                   Row(
