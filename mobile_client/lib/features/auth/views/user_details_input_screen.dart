@@ -411,12 +411,16 @@ class _UserDetailsInputScreenState extends State<UserDetailsInputScreen> {
       padding: const EdgeInsets.only(bottom: 8.0),
       child: Row(
         children: [
-          Text(
-            text,
-            style: const TextStyle(
-              fontSize: 13.5,
-              fontWeight: FontWeight.w700,
-              color: AppTheme.primarySlate,
+          Flexible(
+            child: Text(
+              text,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: const TextStyle(
+                fontSize: 13.5,
+                fontWeight: FontWeight.w700,
+                color: AppTheme.primarySlate,
+              ),
             ),
           ),
           if (!isRequired) ...[
@@ -424,7 +428,7 @@ class _UserDetailsInputScreenState extends State<UserDetailsInputScreen> {
             Text(
               '(Optional)',
               style: TextStyle(
-                fontSize: 12,
+                fontSize: 11.5,
                 color: Colors.grey.shade500,
                 fontWeight: FontWeight.w500,
               ),
@@ -538,9 +542,12 @@ class _UserDetailsInputScreenState extends State<UserDetailsInputScreen> {
         ),
       ),
       body: SafeArea(
-        child: Column(
-          children: [
-            Expanded(
+        child: Center(
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 480),
+            child: Column(
+              children: [
+                Expanded(
               child: SingleChildScrollView(
                 padding: const EdgeInsets.symmetric(horizontal: 24.0, vertical: 12.0),
                 child: Form(
@@ -773,6 +780,8 @@ class _UserDetailsInputScreenState extends State<UserDetailsInputScreen> {
               ),
             ),
           ],
+        ),
+          ),
         ),
       ),
     );

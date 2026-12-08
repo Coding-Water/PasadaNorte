@@ -50,6 +50,13 @@ class _RiderMapBookingScreenState extends State<RiderMapBookingScreen> {
   bool _isHybridSatellite = false;
   bool _hasRealGpsFix = false;
   StreamSubscription<Position>? _passengerGpsSub;
+  List<LocationPoint> _quickLandmarks = const [
+    LocationPoint(name: 'Public Market, Laoag City', latitude: 18.1960, longitude: 120.5936, zoneCode: 'Z01'),
+    LocationPoint(name: 'Sinking Bell Tower, Laoag City', latitude: 18.1977, longitude: 120.5934, zoneCode: 'Z03'),
+    LocationPoint(name: 'Robinsons Ilocos, San Nicolas', latitude: 18.1872, longitude: 120.5924, zoneCode: 'Z08'),
+    LocationPoint(name: 'MMSU Campus, Laoag City', latitude: 18.1945, longitude: 120.5880, zoneCode: 'Z02'),
+    LocationPoint(name: 'Provincial Hospital, Laoag City', latitude: 18.1989, longitude: 120.5973, zoneCode: 'Z05'),
+  ];
 
   void _returnToPasadaNorteHome() {
     Navigator.pushAndRemoveUntil(
@@ -71,6 +78,10 @@ class _RiderMapBookingScreenState extends State<RiderMapBookingScreen> {
       _startPassengerGpsStream();
       if (mounted && _dropoffPoint != null) {
         _updateRouteAndFare();
+      }
+      final liveLandmarks = await LocationService.getQuickLandmarkSuggestions();
+      if (mounted && liveLandmarks.isNotEmpty) {
+        setState(() => _quickLandmarks = liveLandmarks);
       }
     });
   }
@@ -681,7 +692,7 @@ class _RiderMapBookingScreenState extends State<RiderMapBookingScreen> {
                       ),
                     ),
 
-                    // Quick one-tap Laoag landmark chips when no destination is chosen yet
+                    // Quick one-tap Laoag landmark chips (synced from Supabase laoag_locations)
                     if (!hasDestination) ...[
                       const SizedBox(height: 10),
                       SizedBox(
@@ -689,13 +700,7 @@ class _RiderMapBookingScreenState extends State<RiderMapBookingScreen> {
                         child: ListView(
                           scrollDirection: Axis.horizontal,
                           children: [
-                            for (final spot in const [
-                              ('Public Market', 18.1960, 120.5936),
-                              ('Sinking Bell Tower', 18.1977, 120.5934),
-                              ('Robinsons Ilocos', 18.1872, 120.5924),
-                              ('MMSU Campus', 18.1945, 120.5880),
-                              ('Provincial Hospital', 18.1989, 120.5973),
-                            ])
+                            for (final spot in _quickLandmarks)
                               Padding(
                                 padding: const EdgeInsets.only(right: 8),
                                 child: ActionChip(
@@ -705,7 +710,7 @@ class _RiderMapBookingScreenState extends State<RiderMapBookingScreen> {
                                     color: AppTheme.accentEmerald,
                                   ),
                                   label: Text(
-                                    spot.$1,
+                                    spot.name.split(',').first.trim(),
                                     style: const TextStyle(
                                       fontSize: 12,
                                       fontWeight: FontWeight.w600,
@@ -717,12 +722,7 @@ class _RiderMapBookingScreenState extends State<RiderMapBookingScreen> {
                                   visualDensity: VisualDensity.compact,
                                   onPressed: () {
                                     setState(() {
-                                      _dropoffPoint = LocationPoint(
-                                        name: '${spot.$1}, Laoag City',
-                                        latitude: spot.$2,
-                                        longitude: spot.$3,
-                                        zoneCode: 'LAOAG',
-                                      );
+                                      _dropoffPoint = spot;
                                     });
                                     _updateRouteAndFare();
                                   },

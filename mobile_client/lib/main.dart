@@ -10,7 +10,6 @@ import 'features/auth/views/passenger_application_status_screen.dart';
 import 'features/auth/views/phone_input_screen.dart';
 import 'features/auth/views/welcome_onboarding_screen.dart';
 import 'features/driver/views/driver_map_duty_screen.dart';
-import 'features/driver/views/toda_queue_screen.dart';
 import 'features/fare/services/fare_calculator_service.dart';
 import 'features/rider/views/passenger_service_hub_screen.dart';
 
@@ -76,11 +75,6 @@ class _PasadaNorteMobileAppState extends State<PasadaNorteMobileApp> {
       case 'pila_queued':
       case 'pila_rank_one':
         nav.popUntil((route) => route.isFirst);
-        nav.push(
-          MaterialPageRoute(
-            builder: (_) => TodaQueueScreen(driverName: session.fullName),
-          ),
-        );
         break;
       case 'driver_application_status':
         if (session.role == 'driver') {

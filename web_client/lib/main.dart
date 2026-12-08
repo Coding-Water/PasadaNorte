@@ -1530,7 +1530,7 @@ class _WebAdminDashboardState extends State<WebAdminDashboard> {
                       if (ctx.mounted) Navigator.pop(ctx);
                       ScaffoldMessenger.of(context).showSnackBar(
                         SnackBar(
-                          content: Text('✓ Incident Report $reportCode saved to Incident History.'),
+                          content: Text('Incident Report $reportCode saved to Incident History.'),
                           backgroundColor: WebTheme.brandEmerald,
                           action: SnackBarAction(
                             label: 'View History',
@@ -1734,7 +1734,7 @@ class _WebAdminDashboardState extends State<WebAdminDashboard> {
     });
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(
-        content: Text('🚨 DISPATCH SENT TO LAOAG PNP (Hotline: 077-772-0256): Patrol unit responding to ${alert['location_name']}!'),
+        content: Text('DISPATCH SENT TO LAOAG PNP (Hotline: 077-772-0256): Patrol unit responding to ${alert['location_name']}.'),
         backgroundColor: const Color(0xFFDC2626),
         duration: const Duration(seconds: 5),
       ),
@@ -2343,7 +2343,7 @@ class _WebAdminDashboardState extends State<WebAdminDashboard> {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           const SnackBar(
-            content: Text('✓ Fare Guide updated in Supabase cloud! Pushed to all mobile passenger apps.'),
+            content: Text('Fare Guide updated in Supabase cloud and pushed to all mobile apps.'),
             backgroundColor: WebTheme.brandEmerald,
           ),
         );
@@ -2545,7 +2545,7 @@ class _WebAdminDashboardState extends State<WebAdminDashboard> {
               Navigator.pop(ctx);
               ScaffoldMessenger.of(context).showSnackBar(
                 const SnackBar(
-                  content: Text('✓ Digital Pila Validation CSV copied to clipboard! Ready for SPSS/R/Pandas.'),
+                  content: Text('Digital Pila Validation CSV copied to clipboard.'),
                   backgroundColor: WebTheme.brandEmerald,
                 ),
               );
@@ -2629,7 +2629,7 @@ class _WebAdminDashboardState extends State<WebAdminDashboard> {
               Navigator.pop(ctx);
               ScaffoldMessenger.of(context).showSnackBar(
                 SnackBar(
-                  content: Text('✓ Official MINC Summons issued to ${trip['driver']} (${trip['bodyNo']})! Logged to City Records.'),
+                  content: Text('Official MINC Summons issued to ${trip['driver']} (${trip['bodyNo']}) and logged to City Records.'),
                   backgroundColor: const Color(0xFFDC2626),
                 ),
               );
@@ -2645,10 +2645,9 @@ class _WebAdminDashboardState extends State<WebAdminDashboard> {
 
   @override
   Widget build(BuildContext context) {
-    final isDark = Theme.of(context).brightness == Brightness.dark;
-    final surfaceBg = isDark ? WebTheme.darkCanvas : WebTheme.surfaceCanvas;
-    final cardBg = isDark ? WebTheme.darkCard : WebTheme.surfaceCard;
-    final borderClr = isDark ? WebTheme.darkBorder : WebTheme.borderSubtle;
+    const surfaceBg = WebTheme.surfaceCanvas;
+    const cardBg = WebTheme.surfaceCard;
+    const borderClr = WebTheme.borderSubtle;
 
     return LayoutBuilder(
       builder: (context, constraints) {
@@ -2677,7 +2676,7 @@ class _WebAdminDashboardState extends State<WebAdminDashboard> {
                 AnimatedContainer(
                   duration: const Duration(milliseconds: 180),
                   width: _isSidebarCollapsed ? 76 : 260,
-                  decoration: BoxDecoration(
+                  decoration: const BoxDecoration(
                     color: cardBg,
                     border: Border(right: BorderSide(color: borderClr)),
                   ),
@@ -2700,7 +2699,7 @@ class _WebAdminDashboardState extends State<WebAdminDashboard> {
                       padding: EdgeInsets.symmetric(
                         horizontal: isDesktop ? 24 : 12,
                       ),
-                      decoration: BoxDecoration(
+                      decoration: const BoxDecoration(
                         color: cardBg,
                         border: Border(bottom: BorderSide(color: borderClr)),
                       ),
@@ -3335,10 +3334,6 @@ class _WebAdminDashboardState extends State<WebAdminDashboard> {
         return Icons.assignment_outlined;
       case 'Incident Reports & History':
         return Icons.fact_check_outlined;
-      case 'Pila Queue':
-        return Icons.format_list_numbered_rounded;
-      case 'Demand Forecast':
-        return Icons.psychology_outlined;
       case 'Zone Map & Heatmap':
         return Icons.map_outlined;
       case 'TODA Stations':
@@ -3347,8 +3342,6 @@ class _WebAdminDashboardState extends State<WebAdminDashboard> {
         return Icons.pin_drop_outlined;
       case 'Fare Rates':
         return Icons.payments_outlined;
-      case 'Directory & Drivers':
-        return Icons.people_outline_rounded;
       case 'Driver Applications':
         return Icons.how_to_reg_outlined;
       case 'Passenger Applications':
@@ -3391,10 +3384,6 @@ class _WebAdminDashboardState extends State<WebAdminDashboard> {
         return _buildDispatchAuditView();
       case 'Incident Reports & History':
         return _buildIncidentReportsHistoryView();
-      case 'Pila Queue':
-        return _buildTodaQueueBoardView();
-      case 'Demand Forecast':
-        return _buildMlDemandView();
       case 'Zone Map & Heatmap':
         return _buildLaoagMapCanvasView();
       case 'TODA Stations':
@@ -3403,8 +3392,6 @@ class _WebAdminDashboardState extends State<WebAdminDashboard> {
         return _buildPlacesPinEditorView();
       case 'Fare Rates':
         return _buildFareMatrixView();
-      case 'Directory & Drivers':
-        return _buildDirectoryView();
       case 'Driver Applications':
         return _buildDriverApplicationsView();
       case 'Passenger Applications':
@@ -3443,7 +3430,6 @@ class _WebAdminDashboardState extends State<WebAdminDashboard> {
     bool inDrawer = false,
   }) {
     final isSelected = _selectedSection == title;
-    final isDark = Theme.of(context).brightness == Brightness.dark;
 
     return Semantics(
       button: true,
@@ -3455,7 +3441,7 @@ class _WebAdminDashboardState extends State<WebAdminDashboard> {
           margin: const EdgeInsets.only(bottom: 2),
           child: Material(
             color: isSelected
-                ? (isDark ? WebTheme.darkBorder : const Color(0xFFF1F5F9))
+                ? const Color(0xFFF1F5F9)
                 : Colors.transparent,
             borderRadius: BorderRadius.circular(10),
             child: InkWell(
@@ -3485,9 +3471,7 @@ class _WebAdminDashboardState extends State<WebAdminDashboard> {
                         size: 20,
                         color: isSelected
                             ? WebTheme.brandEmerald
-                            : (isDark
-                                ? WebTheme.darkInkSecondary
-                                : WebTheme.inkSecondary),
+                            : WebTheme.inkSecondary,
                       ),
                       if (!collapsed) ...[
                         const SizedBox(width: 12),
@@ -3502,12 +3486,8 @@ class _WebAdminDashboardState extends State<WebAdminDashboard> {
                                   ? FontWeight.w800
                                   : FontWeight.w600,
                               color: isSelected
-                                  ? (isDark
-                                      ? WebTheme.darkInkPrimary
-                                      : WebTheme.inkPrimary)
-                                  : (isDark
-                                      ? WebTheme.darkInkSecondary
-                                      : WebTheme.inkSecondary),
+                                  ? WebTheme.inkPrimary
+                                  : WebTheme.inkSecondary,
                             ),
                           ),
                         ),

@@ -673,24 +673,28 @@ class SupabaseService {
 
     if (!_isConnected) return true;
     try {
-      await Supabase.instance.client
-          .from('driver_applications')
-          .update(updates)
-          .eq('phone_number', phoneNumber);
-      return true;
+      final res = await Supabase.instance.client.rpc(
+        'resubmit_driver_documents',
+        params: {
+          'p_phone': phoneNumber,
+          'p_updates': updates,
+          'p_admin_note': updates['admin_notes'],
+        },
+      );
+      return res == true;
     } catch (e) {
       debugPrint('Supabase resubmitDriverDocuments error: $e');
       return false;
     }
   }
 
-  /// Marks a driver's resubmitted 1:1 Face Bio Scan as ready for MINC review.
+  /// Marks a driver's resubmitted selfie verification as ready for review.
   static Future<bool> resubmitDriverFaceScan({
     required String phoneNumber,
   }) async {
     final updates = <String, dynamic>{
       'application_status': 'submitted',
-      'admin_notes': 'Driver completed a new 1:1 Face Bio Scan for MINC review.',
+      'admin_notes': 'Driver completed a new selfie verification for review.',
       'updated_at': DateTime.now().toIso8601String(),
     };
     final cached = _localDriverApplications[phoneNumber];
@@ -699,11 +703,11 @@ class SupabaseService {
     }
     if (!_isConnected) return true;
     try {
-      await Supabase.instance.client
-          .from('driver_applications')
-          .update(updates)
-          .eq('phone_number', phoneNumber);
-      return true;
+      final res = await Supabase.instance.client.rpc(
+        'resubmit_driver_face_scan',
+        params: {'p_phone': phoneNumber},
+      );
+      return res == true;
     } catch (e) {
       debugPrint('Supabase resubmitDriverFaceScan error: $e');
       return false;
@@ -1038,13 +1042,14 @@ class SupabaseService {
 
     if (_isConnected && phoneNumber.isNotEmpty) {
       try {
-        await Supabase.instance.client
-            .from('driver_applications')
-            .update({
-              'renewal_notice_message':
-                  'ON_REVIEW: Driver submitted renewed files (${renewedFileNames.values.join(', ')})',
-            })
-            .eq('phone_number', phoneNumber);
+        await Supabase.instance.client.rpc(
+          'submit_driver_renewal_documents',
+          params: {
+            'p_phone': phoneNumber,
+            'p_message':
+                'ON_REVIEW: Driver submitted renewed files (${renewedFileNames.values.join(', ')})',
+          },
+        );
       } catch (e) {
         debugPrint('Supabase submitRenewedDriverDocuments error: $e');
       }

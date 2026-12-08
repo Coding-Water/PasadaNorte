@@ -547,6 +547,22 @@ class LocationService {
         norm == 'philippines';
   }
 
+  /// Returns up to 5 quick-tap landmark suggestions, prioritizing live admin-curated
+  /// Supabase `laoag_locations` and falling back to built-in primary zones.
+  static Future<List<LocationPoint>> getQuickLandmarkSuggestions({int maxCount = 5}) async {
+    final curated = await _getSupabaseCuratedLandmarks();
+    final combined = <LocationPoint>[];
+    final seen = <String>{};
+    for (final pt in [...curated, ...laoagPrimaryZones]) {
+      final key = pt.name.trim().toLowerCase();
+      if (key.isEmpty || seen.contains(key)) continue;
+      seen.add(key);
+      combined.add(pt);
+      if (combined.length >= maxCount) break;
+    }
+    return combined;
+  }
+
   static Future<List<LocationPoint>> _getSupabaseCuratedLandmarks() async {
     if (!SupabaseService.isConnected) return _cachedSupabaseLandmarks;
     final now = DateTime.now();

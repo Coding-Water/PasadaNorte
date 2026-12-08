@@ -101,7 +101,7 @@ class _DriverMapDutyScreenState extends State<DriverMapDutyScreen>
   void _startConnectivityMonitor() {
     _connectivityTimer?.cancel();
     _connectivityTimer = Timer.periodic(const Duration(seconds: 6), (_) async {
-      if (!mounted) return;
+      if (!mounted || !_isOnline) return;
       final hasNet = await SupabaseService.hasWifiOrDataForCall();
       if (!mounted) return;
       final wasOffline = _isNetworkOffline;
@@ -2208,11 +2208,13 @@ class _DriverMapDutyScreenState extends State<DriverMapDutyScreen>
                         children: [
                           _buildCircleAction(
                             icon: Icons.home_rounded,
+                            tooltip: 'Back to Home',
                             onTap: _returnToPasadaNorteHome,
                           ),
                           const SizedBox(width: 8),
                           _buildCircleAction(
                             icon: _isHybridSatellite ? Icons.map_rounded : Icons.satellite_alt_rounded,
+                            tooltip: _isHybridSatellite ? 'Standard Map' : 'Satellite Map',
                             onTap: () => setState(() => _isHybridSatellite = !_isHybridSatellite),
                           ),
                         ],
@@ -2629,9 +2631,10 @@ class _DriverMapDutyScreenState extends State<DriverMapDutyScreen>
   Widget _buildCircleAction({
     required IconData icon,
     required VoidCallback onTap,
+    String? tooltip,
     Color? color,
   }) {
-    return Material(
+    final btn = Material(
       color: Colors.white,
       shape: const CircleBorder(),
       elevation: 4,
@@ -2639,10 +2642,12 @@ class _DriverMapDutyScreenState extends State<DriverMapDutyScreen>
         customBorder: const CircleBorder(),
         onTap: onTap,
         child: Padding(
-          padding: const EdgeInsets.all(11.0),
+          padding: const EdgeInsets.all(13.0),
           child: Icon(icon, size: 22, color: color ?? AppTheme.primarySlate),
         ),
       ),
     );
+    if (tooltip == null || tooltip.isEmpty) return btn;
+    return Tooltip(message: tooltip, child: Semantics(button: true, label: tooltip, child: btn));
   }
 }

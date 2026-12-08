@@ -27,10 +27,7 @@ Deno.serve(async (req) => {
     error: authError,
   } = await supabase.auth.getUser();
 
-  const role =
-    user?.app_metadata?.role ??
-    user?.user_metadata?.role ??
-    '';
+  const role = user?.app_metadata?.role ?? '';
 
   if (authError || !user || role !== 'minc_admin') {
     return jsonResponse({ error: 'Forbidden: minc_admin required' }, 403);

@@ -571,16 +571,16 @@ extension _ApplicationsSection on _WebAdminDashboardState {
                               label: 'Displacement',
                               value: '${displacement}cc',
                               complianceBadge: isDisplacementValid
-                                  ? '✓ 110–200cc Compliant'
-                                  : '⚠ Out of Range (110–200cc mandated)',
+                                  ? '110–200cc Compliant'
+                                  : 'Out of Range (110–200cc)',
                               isCompliant: isDisplacementValid,
                             ),
                             _buildSpecRow(
                               label: 'Model Year',
                               value: '$modelYear',
                               complianceBadge: isModelYearValid
-                                  ? '✓ 2016+ Compliant'
-                                  : '⚠ Older than 2016',
+                                  ? '2016+ Compliant'
+                                  : 'Older than 2016',
                               isCompliant: isModelYearValid,
                             ),
                             _buildSpecRow(
@@ -1318,7 +1318,7 @@ extension _ApplicationsSection on _WebAdminDashboardState {
                     borderRadius: BorderRadius.circular(5),
                   ),
                   child: Text(
-                    isPassed ? '✓ Pass' : 'Pass',
+                    isPassed ? 'Passed' : 'Pass',
                     style: TextStyle(
                       fontSize: 11,
                       color: isAvailable
@@ -2841,7 +2841,7 @@ extension _ApplicationsSection on _WebAdminDashboardState {
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(
         content: Text(
-          '✓ ${app['full_name']} assigned to $selectedToda ($terminalName).',
+          '${app['full_name']} assigned to $selectedToda ($terminalName).',
         ),
         backgroundColor: WebTheme.brandEmerald,
       ),

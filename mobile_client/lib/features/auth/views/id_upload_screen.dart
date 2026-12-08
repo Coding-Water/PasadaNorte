@@ -510,8 +510,11 @@ class _IdUploadScreenState extends State<IdUploadScreen> {
         ),
       ),
       body: SafeArea(
-        child: SingleChildScrollView(
-          padding: const EdgeInsets.symmetric(horizontal: 24.0, vertical: 16.0),
+        child: Center(
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 480),
+            child: SingleChildScrollView(
+              padding: const EdgeInsets.symmetric(horizontal: 24.0, vertical: 16.0),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
@@ -1210,6 +1213,8 @@ class _IdUploadScreenState extends State<IdUploadScreen> {
               ),
               const SizedBox(height: 16),
             ],
+          ),
+        ),
           ),
         ),
       ),

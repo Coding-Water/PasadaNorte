@@ -219,8 +219,11 @@ class _PhoneInputScreenState extends State<PhoneInputScreen> {
             : null,
       ),
       body: SafeArea(
-        child: SingleChildScrollView(
-          padding: const EdgeInsets.symmetric(horizontal: 24.0, vertical: 12.0),
+        child: Center(
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 480),
+            child: SingleChildScrollView(
+              padding: const EdgeInsets.symmetric(horizontal: 24.0, vertical: 12.0),
           child: Form(
             key: _formKey,
             child: Column(
@@ -437,6 +440,8 @@ class _PhoneInputScreenState extends State<PhoneInputScreen> {
                 const SizedBox(height: 24),
               ],
             ),
+          ),
+        ),
           ),
         ),
       ),

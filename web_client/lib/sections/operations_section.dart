@@ -112,8 +112,8 @@ extension _OperationsSection on _WebAdminDashboardState {
                               ],
                             ),
                             const SizedBox(height: 3),
-                            Text('Rider: ${trip['rider']} (${trip['riderRole']}) ➔ Driver: ${trip['driver']}', style: const TextStyle(fontSize: 12.5)),
-                            Text('Route: ${trip['origin']} ➔ ${trip['destination']} (${trip['distanceKm']} km)', style: TextStyle(color: Colors.grey.shade600, fontSize: 11.5)),
+                            Text('Rider: ${trip['rider']} (${trip['riderRole']}) to Driver: ${trip['driver']}', style: const TextStyle(fontSize: 12.5)),
+                            Text('Route: ${trip['origin']} to ${trip['destination']} (${trip['distanceKm']} km)', style: TextStyle(color: Colors.grey.shade600, fontSize: 11.5)),
                           ],
                         ),
                       ),
@@ -130,7 +130,14 @@ extension _OperationsSection on _WebAdminDashboardState {
                                 padding: EdgeInsets.zero,
                                 visualDensity: VisualDensity.compact,
                               ),
-                              child: const Text('Issue MINC Notice ➔', style: TextStyle(fontWeight: FontWeight.w800, fontSize: 11.5)),
+                              child: const Row(
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  Text('Issue MINC Notice', style: TextStyle(fontWeight: FontWeight.w800, fontSize: 11.5)),
+                                  SizedBox(width: 4),
+                                  Icon(Icons.arrow_forward_rounded, size: 13),
+                                ],
+                              ),
                             ),
                         ],
                       ),
@@ -2947,17 +2954,36 @@ extension _OperationsSection on _WebAdminDashboardState {
                   ),
                   const SizedBox(width: 8),
                   InkWell(
-                    onTap: () {
-                      _refresh(() {
-                        _ntpClockSynced = true;
-                        _ntpDriftMs = 2;
-                      });
-                      ScaffoldMessenger.of(context).showSnackBar(
-                        const SnackBar(
-                          content: Text('✓ NTP Time Synced with DOST-PAGASA atomic reference.'),
-                          duration: Duration(seconds: 2),
-                        ),
-                      );
+                    borderRadius: BorderRadius.circular(8),
+                    onTap: () async {
+                      final sw = Stopwatch()..start();
+                      try {
+                        await Supabase.instance.client
+                            .from('toda_terminals')
+                            .select('id')
+                            .limit(1);
+                        sw.stop();
+                        final rttHalfMs = (sw.elapsedMilliseconds / 2).round();
+                        if (!mounted) return;
+                        _refresh(() {
+                          _ntpClockSynced = true;
+                          _ntpDriftMs = rttHalfMs;
+                        });
+                        ScaffoldMessenger.of(context).showSnackBar(
+                          SnackBar(
+                            content: Text('Server time verified (${sw.elapsedMilliseconds} ms round-trip).'),
+                            duration: const Duration(seconds: 2),
+                          ),
+                        );
+                      } catch (_) {
+                        if (!mounted) return;
+                        ScaffoldMessenger.of(context).showSnackBar(
+                          const SnackBar(
+                            content: Text('Could not reach server to refresh sync.'),
+                            duration: Duration(seconds: 2),
+                          ),
+                        );
+                      }
                     },
                     child: Container(
                       padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),

@@ -183,9 +183,12 @@ extension _AnalyticsMlSection on _WebAdminDashboardState {
           children: [
             Expanded(
               child: ElevatedButton.icon(
-                onPressed: () => _refresh(() => _selectedSection = 'ML Demand Forecasts'),
-                icon: const Icon(Icons.psychology_outlined),
-                label: const Text('Open Live ML Demand Forecasts'),
+                onPressed: () => _refresh(() {
+                  _selectedSection = 'Analytics';
+                  _analyticsSubTab = 2;
+                }),
+                icon: const Icon(Icons.trending_up_rounded),
+                label: const Text('Open Demand Forecast'),
                 style: ElevatedButton.styleFrom(
                   backgroundColor: WebTheme.brandEmerald,
                   foregroundColor: Colors.white,
@@ -197,9 +200,9 @@ extension _AnalyticsMlSection on _WebAdminDashboardState {
             const SizedBox(width: 14),
             Expanded(
               child: OutlinedButton.icon(
-                onPressed: () => _refresh(() => _selectedSection = 'Laoag 10-Zone Map & Heatmap'),
+                onPressed: () => _refresh(() => _selectedSection = 'Zone Map & Heatmap'),
                 icon: const Icon(Icons.map_outlined),
-                label: const Text('View Laoag 10-Zone Spatial Map'),
+                label: const Text('Open Zone Map & Heatmap'),
                 style: OutlinedButton.styleFrom(
                   foregroundColor: const Color(0xFF0F172A),
                   padding: const EdgeInsets.symmetric(vertical: 14),
@@ -484,7 +487,7 @@ extension _AnalyticsMlSection on _WebAdminDashboardState {
                                     child: Text(
                                       isK5Suppressed
                                           ? 'Protected (k < 5 PIA)'
-                                          : '✓ High-Confidence Broadcast',
+                                          : 'High-Confidence Broadcast',
                                       style: TextStyle(
                                         color: isK5Suppressed
                                             ? const Color(0xFFB45309)

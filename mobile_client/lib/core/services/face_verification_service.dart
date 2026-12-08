@@ -3,6 +3,7 @@ import 'dart:math' as math;
 import 'dart:ui' show Rect;
 import 'package:flutter/foundation.dart';
 import 'package:google_mlkit_face_detection/google_mlkit_face_detection.dart';
+import 'package:http/http.dart' as http;
 import 'package:image/image.dart' as img;
 import 'package:tflite_flutter/tflite_flutter.dart';
 import '../../features/auth/models/user_model.dart';
@@ -88,6 +89,8 @@ class FaceVerificationService {
       computedScore = await _computeOnDeviceMlKitSimilarity(
         idPhotoPath: idPhotoPath,
         liveFacePath: liveFacePath,
+        phoneNumber: phoneNumber,
+        role: role,
       );
     }
 
@@ -108,16 +111,75 @@ class FaceVerificationService {
     );
   }
 
-  /// Runs on-device Google ML Kit face detection & geometric landmark vector
+  /// Resolves a local file for the user's ID portrait, downloading from Supabase
+  /// Storage into a temporary file when re-verifying after app restart.
+  static Future<({String? path, bool isTemp})> _resolveLocalIdPhotoFile({
+    required String idPhotoPath,
+    required String phoneNumber,
+    required UserRole role,
+  }) async {
+    final trimmed = idPhotoPath.trim();
+    if (trimmed.isNotEmpty && File(trimmed).existsSync()) {
+      return (path: trimmed, isTemp: false);
+    }
+
+    String cloudRef = trimmed;
+    if (cloudRef.isEmpty && phoneNumber.trim().isNotEmpty) {
+      try {
+        if (role == UserRole.driver) {
+          final app = await SupabaseService.getDriverApplicationByPhone(phoneNumber);
+          cloudRef = (app?['license_photo_url'] ?? app?['profile_photo_url'] ?? '')
+              .toString()
+              .trim();
+        } else {
+          final user = await SupabaseService.findUserByPhone(phoneNumber);
+          cloudRef = (user?['id_photo_url'] ?? '').toString().trim();
+        }
+      } catch (_) {}
+    }
+
+    if (cloudRef.isEmpty) return (path: null, isTemp: false);
+    if (!cloudRef.startsWith('storage://') && !cloudRef.startsWith('http')) {
+      return (path: null, isTemp: false);
+    }
+
+    try {
+      final url = await SupabaseService.resolveDocumentDisplayUrl(cloudRef);
+      if (url == null || url.isEmpty) return (path: null, isTemp: false);
+      final resp = await http.get(Uri.parse(url)).timeout(const Duration(seconds: 6));
+      if (resp.statusCode != 200 || resp.bodyBytes.isEmpty) {
+        return (path: null, isTemp: false);
+      }
+      final tmpFile = File(
+        '${Directory.systemTemp.path}${Platform.pathSeparator}pn_id_${DateTime.now().millisecondsSinceEpoch}.jpg',
+      );
+      await tmpFile.writeAsBytes(resp.bodyBytes, flush: true);
+      return (path: tmpFile.path, isTemp: true);
+    } catch (_) {
+      return (path: null, isTemp: false);
+    }
+  }
+
+  /// Runs on-device Google ML Kit face detection & MobileFaceNet 192D embedding
   /// comparison (1:1 cosine similarity) without needing an external FastAPI server.
   static Future<double> _computeOnDeviceMlKitSimilarity({
     required String idPhotoPath,
     required String liveFacePath,
+    String phoneNumber = '',
+    UserRole role = UserRole.rider,
   }) async {
-    final idFile = File(idPhotoPath);
     final liveFile = File(liveFacePath);
-    if (!idFile.existsSync() || !liveFile.existsSync()) {
-      // Missing local ID or selfie (e.g., redo scan without local ID) -> 0.0% manual review
+    if (!liveFile.existsSync()) {
+      return 0.0;
+    }
+
+    final resolvedId = await _resolveLocalIdPhotoFile(
+      idPhotoPath: idPhotoPath,
+      phoneNumber: phoneNumber,
+      role: role,
+    );
+    final localIdPath = resolvedId.path;
+    if (localIdPath == null || !File(localIdPath).existsSync()) {
       return 0.0;
     }
 
@@ -132,18 +194,17 @@ class FaceVerificationService {
 
     try {
       final idFaces =
-          await detector.processImage(InputImage.fromFilePath(idPhotoPath));
+          await detector.processImage(InputImage.fromFilePath(localIdPath));
       final liveFaces =
           await detector.processImage(InputImage.fromFilePath(liveFacePath));
 
       if (idFaces.isEmpty || liveFaces.isEmpty) {
-        // No face detected on ID (e.g. blank/dark image) or selfie -> 0.0%
         return 0.0;
       }
 
       // Prefer MobileFaceNet TFLite 192D biometric embedding similarity when available
       final tfliteScore = await _computeMobileFaceNetSimilarity(
-        idPhotoPath: idPhotoPath,
+        idPhotoPath: localIdPath,
         idFace: idFaces.first,
         liveFacePath: liveFacePath,
         liveFace: liveFaces.first,
@@ -156,18 +217,21 @@ class FaceVerificationService {
       final v1 = _extractLandmarkVector(idFaces.first);
       final v2 = _extractLandmarkVector(liveFaces.first);
       if (v1 == null || v2 == null) {
-        // Missing landmarks (glare/occlusion) -> 0.0% manual review
         return 0.0;
       }
 
       final cosSim = _cosineSimilarity(v1, v2).clamp(0.0, 1.0);
-      // Scale cosine similarity [0.75..1.0] into [60.0..98.5]%
       final scaled = (60.0 + ((cosSim - 0.75).clamp(0.0, 0.25) / 0.25) * 38.5);
       return double.parse(scaled.toStringAsFixed(1));
     } catch (_) {
       return 0.0;
     } finally {
       await detector.close();
+      if (resolvedId.isTemp) {
+        try {
+          await File(localIdPath).delete();
+        } catch (_) {}
+      }
     }
   }
 

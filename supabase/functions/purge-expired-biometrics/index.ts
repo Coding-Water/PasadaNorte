@@ -66,10 +66,36 @@ Deno.serve(async (req: Request): Promise<Response> => {
 
   const supabaseUrl = Deno.env.get('SUPABASE_URL') ?? '';
   const serviceRoleKey = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') ?? '';
+  const anonKey = Deno.env.get('SUPABASE_ANON_KEY') ?? '';
+  const cronSecret = Deno.env.get('PURGE_CRON_SECRET') ?? '';
   if (!supabaseUrl || !serviceRoleKey) {
     return new Response(
       JSON.stringify({ error: 'Missing SUPABASE_URL or SUPABASE_SERVICE_ROLE_KEY' }),
       { status: 500, headers: { 'Content-Type': 'application/json' } },
+    );
+  }
+
+  // Require either a valid cron/service secret or an authenticated minc_admin JWT (app_metadata only)
+  const authHeader = req.headers.get('Authorization') ?? '';
+  const bearerToken = authHeader.startsWith('Bearer ') ? authHeader.slice(7).trim() : '';
+  let authorized =
+    (cronSecret.length > 0 && bearerToken === cronSecret) ||
+    bearerToken === serviceRoleKey;
+
+  if (!authorized && bearerToken.length > 0 && anonKey.length > 0) {
+    const userResp = await fetch(`${supabaseUrl}/auth/v1/user`, {
+      headers: { apikey: anonKey, Authorization: authHeader },
+    });
+    if (userResp.ok) {
+      const userData = (await userResp.json()) as { app_metadata?: { role?: string } };
+      authorized = userData?.app_metadata?.role === 'minc_admin';
+    }
+  }
+
+  if (!authorized) {
+    return new Response(
+      JSON.stringify({ error: 'Unauthorized: service secret or minc_admin required' }),
+      { status: 401, headers: { 'Content-Type': 'application/json' } },
     );
   }
 

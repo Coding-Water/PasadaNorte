@@ -323,7 +323,10 @@ class _OtpVerificationScreenState extends State<OtpVerificationScreen> {
         ),
       ),
       body: SafeArea(
-        child: LayoutBuilder(
+        child: Center(
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 480),
+            child: LayoutBuilder(
           builder: (context, constraints) {
             return SingleChildScrollView(
               padding: const EdgeInsets.symmetric(horizontal: 24.0, vertical: 12.0),
@@ -511,6 +514,8 @@ class _OtpVerificationScreenState extends State<OtpVerificationScreen> {
               ),
             );
           },
+        ),
+          ),
         ),
       ),
     );

@@ -33,16 +33,7 @@ class BillSummaryCheckoutScreen extends StatefulWidget {
 }
 
 class _BillSummaryCheckoutScreenState extends State<BillSummaryCheckoutScreen> {
-  String _selectedPaymentMethod = 'Cash (Pay Driver Directly)';
-
-  final List<Map<String, dynamic>> _paymentMethods = [
-    {
-      'name': 'Cash (Pay Driver Directly)',
-      'subtitle': 'Exact fare paid in cash upon arrival',
-      'icon': Icons.payments_rounded,
-      'color': AppTheme.accentEmerald,
-    },
-  ];
+  static const String _selectedPaymentMethod = 'Cash (Pay Driver Directly)';
 
   void _confirmAndDispatch() {
     final landmark = widget.pickupLandmarkNote.trim();
@@ -286,80 +277,69 @@ class _BillSummaryCheckoutScreenState extends State<BillSummaryCheckoutScreen> {
                 ),
               ),
 
-              const SizedBox(height: 22),
+              const SizedBox(height: 18),
 
-              // 3. Payment Method Selection
-              Semantics(
-                header: true,
-                child: const Text(
-                  'Select Payment Method',
-                  style: TextStyle(
-                    fontSize: 17,
-                    fontWeight: FontWeight.w800,
-                    color: AppTheme.primarySlate,
+              // 3. Static Cash-Only Payment Info (Pilot Scope)
+              Container(
+                padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+                decoration: BoxDecoration(
+                  color: const Color(0xFFF0FDF4),
+                  borderRadius: BorderRadius.circular(14),
+                  border: Border.all(
+                    color: AppTheme.accentEmerald.withValues(alpha: 0.45),
                   ),
                 ),
-              ),
-              const SizedBox(height: 10),
-
-              ..._paymentMethods.map((pm) {
-                final name = pm['name'] as String;
-                final selected = _selectedPaymentMethod == name;
-                final color = pm['color'] as Color;
-
-                return Semantics(
-                  button: true,
-                  selected: selected,
-                  label: '$name. ${pm['subtitle']}',
-                  child: InkWell(
-                    borderRadius: BorderRadius.circular(16),
-                    onTap: () => setState(() => _selectedPaymentMethod = name),
-                    child: Container(
-                      margin: const EdgeInsets.only(bottom: 10),
-                      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+                child: Row(
+                  children: [
+                    Container(
+                      width: 40,
+                      height: 40,
                       decoration: BoxDecoration(
-                        color: selected ? const Color(0xFFF0FDF4) : Colors.white,
-                        borderRadius: BorderRadius.circular(16),
-                        border: Border.all(
-                          color: selected ? AppTheme.accentEmerald : Colors.grey.shade300,
-                          width: selected ? 2 : 1,
+                        color: AppTheme.accentEmerald.withValues(alpha: 0.14),
+                        borderRadius: BorderRadius.circular(10),
+                      ),
+                      child: const Center(
+                        child: Text(
+                          '₱',
+                          style: TextStyle(
+                            color: AppTheme.accentEmerald,
+                            fontSize: 20,
+                            fontWeight: FontWeight.w900,
+                          ),
                         ),
                       ),
-                      child: Row(
+                    ),
+                    const SizedBox(width: 12),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                          _buildPaymentBrandIcon(name, color),
-                          const SizedBox(width: 12),
-                          Expanded(
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                Text(
-                                  name,
-                                  style: const TextStyle(
-                                    fontWeight: FontWeight.w800,
-                                    fontSize: 14,
-                                    color: AppTheme.primarySlate,
-                                  ),
-                                ),
-                                Text(
-                                  pm['subtitle'] as String,
-                                  style: TextStyle(fontSize: 11.5, color: Colors.grey.shade700),
-                                ),
-                              ],
+                          const Text(
+                            'Payment: Cash',
+                            style: TextStyle(
+                              fontWeight: FontWeight.w800,
+                              fontSize: 14,
+                              color: AppTheme.primarySlate,
                             ),
                           ),
-                          Icon(
-                            selected
-                                ? Icons.check_circle_rounded
-                                : Icons.radio_button_unchecked_rounded,
-                            color: selected ? AppTheme.accentEmerald : Colors.grey.shade400,
+                          Text(
+                            'Pay exact fare directly to your driver upon arrival',
+                            style: TextStyle(
+                              fontSize: 11.5,
+                              color: Colors.grey.shade700,
+                            ),
                           ),
                         ],
                       ),
                     ),
-                  ),
-                );
-              }),
+                    const Icon(
+                      Icons.check_circle_rounded,
+                      color: AppTheme.accentEmerald,
+                      size: 20,
+                    ),
+                  ],
+                ),
+              ),
 
               const SizedBox(height: 18),
 
@@ -412,181 +392,4 @@ class _BillSummaryCheckoutScreenState extends State<BillSummaryCheckoutScreen> {
       ],
     );
   }
-
-  Widget _buildPaymentBrandIcon(String methodName, Color fallbackColor) {
-    if (methodName.startsWith('GCash')) {
-      // Official GCash Blue (#007DFE) with stylized white "G" + signal arcs
-      return Container(
-        width: 44,
-        height: 44,
-        decoration: BoxDecoration(
-          color: const Color(0xFF007DFE),
-          borderRadius: BorderRadius.circular(12),
-        ),
-        child: CustomPaint(
-          painter: _GCashLogoPainter(),
-        ),
-      );
-    }
-
-    if (methodName.startsWith('Maya')) {
-      // Official Maya Dark Slate + vibrant Emerald "maya" brand mark
-      return Container(
-        width: 44,
-        height: 44,
-        decoration: BoxDecoration(
-          color: const Color(0xFF0F172A),
-          borderRadius: BorderRadius.circular(12),
-        ),
-        child: const Center(
-          child: Text(
-            'maya',
-            style: TextStyle(
-              color: Color(0xFF00E070),
-              fontSize: 12,
-              fontWeight: FontWeight.w900,
-              letterSpacing: -0.5,
-            ),
-          ),
-        ),
-      );
-    }
-
-    if (methodName.startsWith('QR Ph')) {
-      // Official QR Ph tri-color (PH Blue, Red, Sun Yellow) QR matrix badge
-      return Container(
-        width: 44,
-        height: 44,
-        decoration: BoxDecoration(
-          color: Colors.white,
-          borderRadius: BorderRadius.circular(12),
-          border: Border.all(color: Colors.grey.shade300),
-        ),
-        child: CustomPaint(
-          painter: _QrPhLogoPainter(),
-        ),
-      );
-    }
-
-    // Cash (Philippine Peso ₱ banknote badge)
-    return Container(
-      width: 44,
-      height: 44,
-      decoration: BoxDecoration(
-        color: fallbackColor.withValues(alpha: 0.14),
-        borderRadius: BorderRadius.circular(12),
-      ),
-      child: Center(
-        child: Text(
-          '₱',
-          style: TextStyle(
-            color: fallbackColor,
-            fontSize: 22,
-            fontWeight: FontWeight.w900,
-          ),
-        ),
-      ),
-    );
-  }
-}
-
-class _GCashLogoPainter extends CustomPainter {
-  @override
-  void paint(Canvas canvas, Size size) {
-    final cx = size.width * 0.44;
-    final cy = size.height * 0.52;
-
-    // White "G" ring
-    final gPaint = Paint()
-      ..color = Colors.white
-      ..style = PaintingStyle.stroke
-      ..strokeWidth = 3.4
-      ..strokeCap = StrokeCap.round;
-
-    final rect = Rect.fromCircle(center: Offset(cx, cy), radius: size.width * 0.24);
-    canvas.drawArc(rect, -0.45, 5.2, false, gPaint);
-
-    // Horizontal bar of "G"
-    canvas.drawLine(
-      Offset(cx, cy),
-      Offset(cx + size.width * 0.24, cy),
-      gPaint,
-    );
-
-    // Signal arcs to the top-right of the G
-    final wavePaint = Paint()
-      ..color = Colors.white.withValues(alpha: 0.92)
-      ..style = PaintingStyle.stroke
-      ..strokeWidth = 1.9
-      ..strokeCap = StrokeCap.round;
-
-    canvas.drawArc(
-      Rect.fromCircle(center: Offset(cx + 4, cy - 4), radius: size.width * 0.28),
-      -1.1,
-      0.85,
-      false,
-      wavePaint,
-    );
-    canvas.drawArc(
-      Rect.fromCircle(center: Offset(cx + 4, cy - 4), radius: size.width * 0.38),
-      -1.1,
-      0.85,
-      false,
-      wavePaint,
-    );
-  }
-
-  @override
-  bool shouldRepaint(covariant CustomPainter oldDelegate) => false;
-}
-
-class _QrPhLogoPainter extends CustomPainter {
-  @override
-  void paint(Canvas canvas, Size size) {
-    final p = size.width * 0.18;
-    final box = size.width * 0.24;
-
-    void drawFinder(double x, double y, Color color) {
-      final outer = Paint()
-        ..color = color
-        ..style = PaintingStyle.stroke
-        ..strokeWidth = 2.2;
-      canvas.drawRRect(
-        RRect.fromRectAndRadius(Rect.fromLTWH(x, y, box, box), const Radius.circular(2)),
-        outer,
-      );
-      canvas.drawRect(
-        Rect.fromLTWH(x + box * 0.3, y + box * 0.3, box * 0.4, box * 0.4),
-        Paint()..color = color,
-      );
-    }
-
-    // PH Flag colors for the 3 QR Ph finder squares + sun yellow center
-    drawFinder(p, p, const Color(0xFF0038A8)); // Royal Blue
-    drawFinder(size.width - p - box, p, const Color(0xFFCE1126)); // Red
-    drawFinder(p, size.height - p - box, const Color(0xFF0038A8)); // Royal Blue
-
-    // Sun yellow accent + dark QR dots in bottom-right
-    canvas.drawCircle(
-      Offset(size.width * 0.50, size.height * 0.50),
-      2.6,
-      Paint()..color = const Color(0xFFFCD116),
-    );
-    final dark = Paint()..color = const Color(0xFF0F172A);
-    canvas.drawRect(
-      Rect.fromLTWH(size.width - p - box, size.height - p - box, 4, 4),
-      dark,
-    );
-    canvas.drawRect(
-      Rect.fromLTWH(size.width - p - 4, size.height - p - 4, 4, 4),
-      dark,
-    );
-    canvas.drawRect(
-      Rect.fromLTWH(size.width - p - box, size.height - p - 4, 4, 4),
-      dark,
-    );
-  }
-
-  @override
-  bool shouldRepaint(covariant CustomPainter oldDelegate) => false;
 }

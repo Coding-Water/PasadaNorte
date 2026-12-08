@@ -105,6 +105,8 @@ class _DriverActiveTripScreenState extends State<DriverActiveTripScreen>
 
   // Periodic telemetry timer & live hardware GPS subscription
   Timer? _telemetryTimer;
+  Timer? _connectivityTimer;
+  bool _isNetworkOffline = false;
   StreamSubscription<Position>? _gpsSub;
   double _currentHeading = 0.0;
 
@@ -235,6 +237,16 @@ class _DriverActiveTripScreenState extends State<DriverActiveTripScreen>
         stage: _currentStage.name,
       );
     });
+
+    // Real connectivity check every 6s so data drops in transit show a non-blocking banner
+    _connectivityTimer = Timer.periodic(const Duration(seconds: 6), (_) async {
+      if (!mounted) return;
+      final hasNet = await SupabaseService.hasWifiOrDataForCall();
+      if (!mounted) return;
+      if (_isNetworkOffline != !hasNet) {
+        setState(() => _isNetworkOffline = !hasNet);
+      }
+    });
   }
 
   @override
@@ -245,6 +257,7 @@ class _DriverActiveTripScreenState extends State<DriverActiveTripScreen>
     _activeCallTimer?.cancel();
     _activeModalCallSub?.cancel();
     _telemetryTimer?.cancel();
+    _connectivityTimer?.cancel();
     _gpsSub?.cancel();
     _autoFollowResumeTimer?.cancel();
     super.dispose();
@@ -2346,6 +2359,32 @@ class _DriverActiveTripScreenState extends State<DriverActiveTripScreen>
                   ),
 
                   const SizedBox(height: 8),
+
+                  if (_isNetworkOffline)
+                    Container(
+                      margin: const EdgeInsets.only(bottom: 8),
+                      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                      decoration: BoxDecoration(
+                        color: const Color(0xFFB45309),
+                        borderRadius: BorderRadius.circular(14),
+                      ),
+                      child: const Row(
+                        children: [
+                          Icon(Icons.wifi_off_rounded, color: Colors.white, size: 17),
+                          SizedBox(width: 8),
+                          Expanded(
+                            child: Text(
+                              'No internet connection — reconnecting automatically...',
+                              style: TextStyle(
+                                color: Colors.white,
+                                fontSize: 12,
+                                fontWeight: FontWeight.w700,
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
 
                   // Floating Quick Controls (Top Bar)
                   Row(

@@ -24,21 +24,8 @@ class WebTheme {
   static const Color infoText = Color(0xFF0369A1);
   static const Color infoFill = Color(0xFFE0F2FE);
 
-  // Dark Mode Tokens
-  static const Color darkCanvas = Color(0xFF0B1220);
-  static const Color darkCard = Color(0xFF111827);
+  // Surface & ink tokens (high-contrast Light Mode)
   static const Color darkBorder = Color(0xFF1F2937);
-  static const Color darkInkPrimary = Color(0xFFF8FAFC);
-  static const Color darkInkSecondary = Color(0xFFCBD5E1);
-
-  static final ValueNotifier<ThemeMode> themeModeNotifier =
-      ValueNotifier<ThemeMode>(ThemeMode.light);
-
-  static void toggleTheme() {
-    themeModeNotifier.value = themeModeNotifier.value == ThemeMode.light
-        ? ThemeMode.dark
-        : ThemeMode.light;
-  }
 
   static ThemeData get lightTheme {
     return ThemeData(
@@ -66,40 +53,6 @@ class WebTheme {
         dataRowColor: WidgetStateProperty.resolveWith((states) {
           if (states.contains(WidgetState.hovered)) {
             return brandMintSurface.withValues(alpha: 0.45);
-          }
-          return Colors.transparent;
-        }),
-        dataRowCursor: WidgetStateProperty.all(SystemMouseCursors.click),
-      ),
-    );
-  }
-
-  static ThemeData get darkTheme {
-    return ThemeData(
-      useMaterial3: true,
-      brightness: Brightness.dark,
-      scaffoldBackgroundColor: darkCanvas,
-      colorScheme: ColorScheme.fromSeed(
-        seedColor: brandEmerald,
-        primary: const Color(0xFF22C55E),
-        secondary: const Color(0xFFFCD34D),
-        surface: darkCard,
-        brightness: Brightness.dark,
-      ),
-      dividerColor: darkBorder,
-      cardTheme: CardThemeData(
-        color: darkCard,
-        elevation: 0,
-        shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(14),
-          side: const BorderSide(color: darkBorder),
-        ),
-      ),
-      dataTableTheme: DataTableThemeData(
-        headingRowColor: WidgetStateProperty.all(darkCanvas),
-        dataRowColor: WidgetStateProperty.resolveWith((states) {
-          if (states.contains(WidgetState.hovered)) {
-            return darkBorder.withValues(alpha: 0.6);
           }
           return Colors.transparent;
         }),
