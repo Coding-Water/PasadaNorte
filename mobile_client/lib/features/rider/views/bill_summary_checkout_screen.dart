@@ -38,27 +38,9 @@ class _BillSummaryCheckoutScreenState extends State<BillSummaryCheckoutScreen> {
   final List<Map<String, dynamic>> _paymentMethods = [
     {
       'name': 'Cash (Pay Driver Directly)',
-      'subtitle': 'Exact ordinance amount paid upon arrival',
+      'subtitle': 'Exact fare paid in cash upon arrival',
       'icon': Icons.payments_rounded,
       'color': AppTheme.accentEmerald,
-    },
-    {
-      'name': 'GCash e-Wallet',
-      'subtitle': 'Instant QR / mobile number transfer to driver',
-      'icon': Icons.account_balance_wallet_rounded,
-      'color': const Color(0xFF007DFE),
-    },
-    {
-      'name': 'Maya',
-      'subtitle': 'Digital wallet checkout',
-      'icon': Icons.credit_card_rounded,
-      'color': const Color(0xFF16A34A),
-    },
-    {
-      'name': 'QR Ph (InstaPay)',
-      'subtitle': 'Scan TODA sidecar QR Ph code',
-      'icon': Icons.qr_code_scanner_rounded,
-      'color': AppTheme.primarySlate,
     },
   ];
 

@@ -35,6 +35,8 @@ class _DriverMapDutyScreenState extends State<DriverMapDutyScreen>
     with WidgetsBindingObserver {
   int _currentIndex = 0;
   bool _isOnline = false;
+  bool _isNetworkOffline = false;
+  Timer? _connectivityTimer;
   bool _showHotspots = false; // Default OFF so driver map is clean and does not cause dizziness
   bool _isHybridSatellite = false; // Google Roadmap vs Google Hybrid Satellite
   LatLng _driverLocation = LocationService.cachedUserHomeLocation.latLng;
@@ -93,6 +95,23 @@ class _DriverMapDutyScreenState extends State<DriverMapDutyScreen>
     _listenToLivePilaDrivers();
     _syncInitialRenewalState();
     _initDriverGps();
+    _startConnectivityMonitor();
+  }
+
+  void _startConnectivityMonitor() {
+    _connectivityTimer?.cancel();
+    _connectivityTimer = Timer.periodic(const Duration(seconds: 6), (_) async {
+      if (!mounted) return;
+      final hasNet = await SupabaseService.hasWifiOrDataForCall();
+      if (!mounted) return;
+      final wasOffline = _isNetworkOffline;
+      if (_isNetworkOffline != !hasNet) {
+        setState(() => _isNetworkOffline = !hasNet);
+      }
+      if (wasOffline && hasNet && _isOnline) {
+        unawaited(_refreshLivePilaQueues());
+      }
+    });
   }
 
   @override
@@ -643,6 +662,7 @@ class _DriverMapDutyScreenState extends State<DriverMapDutyScreen>
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
     _presenceHeartbeatTimer?.cancel();
+    _connectivityTimer?.cancel();
     _pilaDwellTimer?.cancel();
     _fifoDispatchDelayTimer?.cancel();
     _driverGpsSub?.cancel();
@@ -707,6 +727,7 @@ class _DriverMapDutyScreenState extends State<DriverMapDutyScreen>
       _isOnline = !_isOnline;
     });
     _presenceHeartbeatTimer?.cancel();
+    _connectivityTimer?.cancel();
     _pilaDwellTimer?.cancel();
     if (_isOnline) {
       _presenceHeartbeatTimer = Timer.periodic(
@@ -2240,6 +2261,33 @@ class _DriverMapDutyScreenState extends State<DriverMapDutyScreen>
                     ],
                   ),
                   const SizedBox(height: 10),
+
+                  // Automatic non-blocking offline banner (appears only on real network drop)
+                  if (_isNetworkOffline)
+                    Container(
+                      margin: const EdgeInsets.only(bottom: 8),
+                      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                      decoration: BoxDecoration(
+                        color: const Color(0xFFB45309),
+                        borderRadius: BorderRadius.circular(14),
+                      ),
+                      child: const Row(
+                        children: [
+                          Icon(Icons.wifi_off_rounded, color: Colors.white, size: 17),
+                          SizedBox(width: 8),
+                          Expanded(
+                            child: Text(
+                              'No internet connection — reconnecting automatically...',
+                              style: TextStyle(
+                                color: Colors.white,
+                                fontSize: 12,
+                                fontWeight: FontWeight.w700,
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
 
                   // Driver Metrics Quick Action Bar (Clean White Architecture)
                   Row(
