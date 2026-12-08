@@ -2971,11 +2971,9 @@ class _WebAdminDashboardState extends State<WebAdminDashboard> {
                       child: Row(
                         children: [
                           _buildSubTab(0, 'Overview'),
-                          _buildSubTab(1, 'Demand Forecast'),
-                          _buildSubTab(2, 'Pila Queues'),
-                          _buildSubTab(3, 'Fare Compliance'),
-                          _buildSubTab(4, 'Fleet'),
-                          _buildSubTab(5, 'Data Export'),
+                          _buildSubTab(1, 'Pila & Fleet'),
+                          _buildSubTab(2, 'Demand'),
+                          _buildSubTab(3, 'Fare & Export'),
                         ],
                       ),
                     ),
@@ -3163,8 +3161,38 @@ class _WebAdminDashboardState extends State<WebAdminDashboard> {
                   Icons.people_outline_rounded, 'Directory & Drivers',
                   collapsed: collapsed, inDrawer: inDrawer),
               _buildSidebarItem(
-                  Icons.how_to_reg_outlined, 'Driver Applications',
-                  collapsed: collapsed, inDrawer: inDrawer),
+                Icons.how_to_reg_outlined,
+                'Driver Applications',
+                collapsed: collapsed,
+                inDrawer: inDrawer,
+                badge: () {
+                  final pendingCount = _driverApplications.where((a) {
+                    final st = (a['application_status'] ?? '')
+                        .toString()
+                        .toLowerCase();
+                    return st == 'submitted' ||
+                        st == 'pending' ||
+                        st == 'resubmission_requested';
+                  }).length;
+                  if (pendingCount == 0) return null;
+                  return Container(
+                    padding:
+                        const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
+                    decoration: BoxDecoration(
+                      color: WebTheme.amberFill,
+                      borderRadius: BorderRadius.circular(10),
+                    ),
+                    child: Text(
+                      '$pendingCount',
+                      style: const TextStyle(
+                        fontSize: 10.5,
+                        fontWeight: FontWeight.w800,
+                        color: WebTheme.amberText,
+                      ),
+                    ),
+                  );
+                }(),
+              ),
               _buildSidebarItem(
                 Icons.badge_outlined,
                 'Passenger Applications',
@@ -3344,11 +3372,27 @@ class _WebAdminDashboardState extends State<WebAdminDashboard> {
   Widget _buildCurrentSectionView() {
     switch (_selectedSection) {
       case 'Analytics':
-        if (_analyticsSubTab == 1) return _buildMlDemandView();
-        if (_analyticsSubTab == 2) return _buildTodaQueueBoardView();
-        if (_analyticsSubTab == 3) return _buildDispatchAuditView();
-        if (_analyticsSubTab == 4) return _buildDirectoryView();
-        if (_analyticsSubTab == 5) return _buildTrainingDataExportTab();
+        if (_analyticsSubTab == 1) {
+          return Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              _buildTodaQueueBoardView(),
+              const SizedBox(height: 24),
+              _buildDirectoryView(),
+            ],
+          );
+        }
+        if (_analyticsSubTab == 2) return _buildMlDemandView();
+        if (_analyticsSubTab == 3) {
+          return Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              _buildDispatchAuditView(),
+              const SizedBox(height: 24),
+              _buildTrainingDataExportTab(),
+            ],
+          );
+        }
         return _buildAnalyticsDashboardView();
       case 'Live Monitoring':
         return _buildLiveMonitoringView();

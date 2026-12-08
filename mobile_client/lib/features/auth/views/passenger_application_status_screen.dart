@@ -203,7 +203,7 @@ class _PassengerApplicationStatusScreenState
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(
           content: Text(
-            'ID uploaded! Now complete Redo 1:1 Face Bio Scan to submit for review.',
+            'ID uploaded! Now complete Selfie Verification to submit for review.',
           ),
           backgroundColor: AppTheme.accentEmerald,
         ),
@@ -236,7 +236,7 @@ class _PassengerApplicationStatusScreenState
         ScaffoldMessenger.of(context).showSnackBar(
           const SnackBar(
             content: Text(
-              '1:1 Face Bio Scan completed! Now re-upload your ID above to submit for review.',
+              'Selfie completed! Now re-upload your ID above to submit for review.',
             ),
             backgroundColor: AppTheme.accentEmerald,
           ),
@@ -259,6 +259,17 @@ class _PassengerApplicationStatusScreenState
       ),
       (route) => false,
     );
+  }
+
+  String _friendlyAdminNote(String raw) {
+    final trimmed = raw.trim();
+    final lower = trimmed.toLowerCase();
+    if (lower.contains('1:1 face bio scan') && lower.contains('blurry')) {
+      return 'Selfie photo was blurry — please retake in good lighting.';
+    }
+    return trimmed
+        .replaceAll(RegExp(r'1:1 Face Bio Scan', caseSensitive: false), 'Selfie verification')
+        .replaceAll(RegExp(r'Blurry or unreadable photo/scan', caseSensitive: false), 'Photo was blurry — please retake in good lighting');
   }
 
   @override
@@ -310,9 +321,12 @@ class _PassengerApplicationStatusScreenState
         ],
       ),
       body: SafeArea(
-        child: SingleChildScrollView(
-          padding: const EdgeInsets.fromLTRB(24, 16, 24, 32),
-          child: Column(
+        child: Center(
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 480),
+            child: SingleChildScrollView(
+              padding: const EdgeInsets.fromLTRB(24, 16, 24, 32),
+              child: Column(
             crossAxisAlignment: CrossAxisAlignment.center,
             children: [
               const SizedBox(height: 8),
@@ -381,12 +395,12 @@ class _PassengerApplicationStatusScreenState
               const SizedBox(height: 10),
               Text(
                 isApproved
-                    ? 'Your ID and 1:1 Face Bio Scan passed admin verification. Welcome to PasadaNorte, ${widget.fullName}!'
+                    ? 'Your ID and selfie verification passed review. Welcome to PasadaNorte, ${widget.fullName}!'
                     : (isResubmit
-                        ? 'An admin reviewed your passenger verification and requested updated files below.'
+                        ? 'Please update the item below so we can finish verifying your account.'
                         : (isRejected
-                            ? 'Your passenger registration did not pass verification.'
-                            : 'Your ID & face verification are currently being reviewed by a PasadaNorte Admin.')),
+                            ? 'Your registration did not pass verification.'
+                            : 'Your ID and selfie are currently being reviewed.')),
                 textAlign: TextAlign.center,
                 style: TextStyle(
                   fontSize: 14.5,
@@ -433,7 +447,7 @@ class _PassengerApplicationStatusScreenState
                 ),
                 const SizedBox(height: 14),
                 Text(
-                  'You will receive a notification on this device as soon as your account is approved. No driver requirements are needed for passengers.',
+                  'We\'ll notify you on this device as soon as your account is approved.',
                   textAlign: TextAlign.center,
                   style: TextStyle(
                     fontSize: 12.5,
@@ -465,8 +479,8 @@ class _PassengerApplicationStatusScreenState
                     children: [
                       Text(
                         isRejected
-                            ? 'Rejection Reason:'
-                            : 'Admin Objection / Reason:',
+                            ? 'Reason:'
+                            : 'What needs updating:',
                         style: TextStyle(
                           fontSize: 13,
                           fontWeight: FontWeight.w800,
@@ -477,7 +491,7 @@ class _PassengerApplicationStatusScreenState
                       ),
                       const SizedBox(height: 6),
                       Text(
-                        _adminNote!,
+                        _friendlyAdminNote(_adminNote!),
                         style: const TextStyle(
                           fontSize: 13,
                           height: 1.45,
@@ -578,8 +592,8 @@ class _PassengerApplicationStatusScreenState
                       ),
                       label: Text(
                         _faceRedone
-                            ? '1:1 Face Bio Scan Completed (Tap to Redo)'
-                            : 'Redo 1:1 Face Bio Scan',
+                            ? 'Selfie Completed (Tap to Retake)'
+                            : 'Retake Selfie Verification',
                       ),
                       style: ElevatedButton.styleFrom(
                         backgroundColor: _faceRedone
@@ -610,6 +624,8 @@ class _PassengerApplicationStatusScreenState
                 ),
               ],
             ],
+          ),
+        ),
           ),
         ),
       ),

@@ -277,9 +277,9 @@ class _PassengerServiceHubScreenState extends State<PassengerServiceHubScreen> {
                               const SizedBox(width: 10),
                               const Expanded(
                                 child: Text(
-                                  'Where are you going?',
+                                  'Where to?',
                                   style: TextStyle(
-                                    fontSize: 14.5,
+                                    fontSize: 15,
                                     fontWeight: FontWeight.w700,
                                     color: Color(0xFF475569),
                                   ),
@@ -326,10 +326,9 @@ class _PassengerServiceHubScreenState extends State<PassengerServiceHubScreen> {
               // OPTION 1: BOOK A RIDE
               _buildServiceCard(
                 context: context,
-                badge: 'COMMUTER TRANSIT',
+                badge: 'RIDE',
                 title: 'Book a Ride',
-                subtitle:
-                    'Point-to-point tricycle ride anywhere in Laoag City. Pick destination, review fare breakdown, and hail driver.',
+                subtitle: 'Tricycle ride anywhere in Laoag City.',
                 icon: Icons.electric_rickshaw_rounded,
                 imageAsset: 'assets/images/book_ride_icon.jpg',
                 accentColor: AppTheme.accentEmerald,

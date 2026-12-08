@@ -235,7 +235,7 @@ class _DriverApplicationStatusScreenState
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(
           content: Text(
-            'Please complete Redo 1:1 Face Bio Scan before submitting.',
+            'Please complete Selfie Verification before submitting.',
           ),
           backgroundColor: Colors.orange,
         ),
@@ -327,9 +327,12 @@ class _DriverApplicationStatusScreenState
         ],
       ),
       body: SafeArea(
-        child: SingleChildScrollView(
-          padding: const EdgeInsets.fromLTRB(24, 16, 24, 28),
-          child: Column(
+        child: Center(
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 480),
+            child: SingleChildScrollView(
+              padding: const EdgeInsets.fromLTRB(24, 16, 24, 28),
+              child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               Container(
@@ -384,7 +387,7 @@ class _DriverApplicationStatusScreenState
                       ),
                       const SizedBox(height: 8),
                       const Text(
-                        'You will receive a notification on your phone once Laoag City MINC / TODA approves your documents or requests clearer files.',
+                        'We\'ll notify you on this phone once your documents are approved or if anything needs updating.',
                         textAlign: TextAlign.center,
                         style: TextStyle(
                           fontSize: 13,
@@ -394,7 +397,9 @@ class _DriverApplicationStatusScreenState
                       ),
                     ] else ...[
                       Text(
-                        _adminNotes,
+                        _adminNotes
+                            .replaceAll(RegExp(r'1:1 Face Bio Scan', caseSensitive: false), 'Selfie verification')
+                            .replaceAll(RegExp(r'Blurry or unreadable photo/scan', caseSensitive: false), 'Photo was blurry — please retake in good lighting'),
                         textAlign: TextAlign.center,
                         style: const TextStyle(
                           fontSize: 13.5,
@@ -452,7 +457,7 @@ class _DriverApplicationStatusScreenState
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
                         const Text(
-                          '1:1 Face Bio Scan Required',
+                          'Selfie Verification Required',
                           style: TextStyle(
                             fontSize: 14,
                             fontWeight: FontWeight.w800,
@@ -655,6 +660,8 @@ class _DriverApplicationStatusScreenState
                 ),
               ],
             ],
+          ),
+        ),
           ),
         ),
       ),

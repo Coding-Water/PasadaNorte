@@ -2332,11 +2332,11 @@ class _DriverMapDutyScreenState extends State<DriverMapDutyScreen>
                                         DriverStatsService.todaAssociation.isNotEmpty &&
                                                 DriverStatsService.todaAssociation !=
                                                     'No Assigned TODA Yet'
-                                            ? '${DriverStatsService.todaAssociation} • ${DriverStatsService.plateNumber}'
+                                            ? DriverStatsService.todaAssociation
                                             : DriverStatsService.plateNumber,
                                         maxLines: 1,
                                         overflow: TextOverflow.ellipsis,
-                                        style: const TextStyle(color: AppTheme.primarySlate, fontSize: 12, fontWeight: FontWeight.w800),
+                                        style: const TextStyle(color: AppTheme.primarySlate, fontSize: 12.5, fontWeight: FontWeight.w800),
                                       ),
                                     ],
                                   ),

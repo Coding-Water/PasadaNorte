@@ -900,7 +900,12 @@ class _FaceScanScreenState extends State<FaceScanScreen>
         ),
       ),
       body: SafeArea(
-        child: _inLivenessStage ? _buildLivenessStage() : _buildIntroStage(),
+        child: Center(
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 480),
+            child: _inLivenessStage ? _buildLivenessStage() : _buildIntroStage(),
+          ),
+        ),
       ),
     );
   }
