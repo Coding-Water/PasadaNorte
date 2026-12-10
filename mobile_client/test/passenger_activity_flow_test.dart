@@ -5,7 +5,6 @@ import 'package:mobile_client/features/rider/models/activity_trip_model.dart';
 import 'package:mobile_client/features/rider/views/passenger_activity_screen.dart';
 import 'package:mobile_client/features/rider/views/passenger_service_hub_screen.dart';
 import 'package:mobile_client/features/rider/views/ride_details_screen.dart';
-import 'package:mobile_client/features/rider/views/schedule_pasadeliver_sheet.dart';
 import 'package:mobile_client/features/rider/views/share_receipt_sheet.dart';
 
 void main() {
@@ -240,32 +239,11 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('Robinsons Place Ilocos Norte'), findsOneWidget);
 
-    // 7. Switch back to Scheduled and open schedule sheet via FAB
+    // 7. Switch back to Scheduled — Schedule PasaDeliver button/FAB is removed for passengers
     await tester.tap(find.text('Scheduled'));
     await tester.pumpAndSettle();
-    expect(find.byType(FloatingActionButton), findsOneWidget);
-
-    // Tap Schedule FAB
-    await tester.tap(find.byType(FloatingActionButton));
-    await tester.pumpAndSettle();
-
-    // Modal bottom sheet should be open
-    expect(find.byType(SchedulePasaDeliverSheet), findsOneWidget);
-    expect(find.text('Schedule PasaDeliver'), findsOneWidget);
-
-    // Fill required fields and submit schedule form
-    final fields = find.byType(TextFormField);
-    await tester.enterText(fields.at(0), 'Laoag Public Market');
-    await tester.enterText(fields.at(1), 'Brgy. 17, Laoag City');
-    await tester.enterText(fields.at(2), 'Documents');
-    await tester.enterText(fields.at(3), 'Ana Reyes');
-    await tester.pumpAndSettle();
-
-    await tester.tap(find.text('Confirm & Schedule PasaDeliver'));
-    await tester.pumpAndSettle();
-
-    // Verify returning to Scheduled tab with updated list
-    expect(find.byType(SchedulePasaDeliverSheet), findsNothing);
+    expect(find.byType(FloatingActionButton), findsNothing);
+    expect(find.text('Schedule PasaDeliver'), findsNothing);
 
     // From Scheduled, seamlessly switch back to Ongoing, Completed, Canceled
     await tester.tap(find.text('Ongoing'));

@@ -2,7 +2,6 @@ import 'package:flutter/material.dart';
 import '../../../core/theme/app_theme.dart';
 import '../models/activity_trip_model.dart';
 import 'ride_details_screen.dart';
-import 'schedule_pasadeliver_sheet.dart';
 
 class PassengerActivityScreen extends StatefulWidget {
   final String fullName;
@@ -23,17 +22,6 @@ class _PassengerActivityScreenState extends State<PassengerActivityScreen> {
         builder: (_) => RideDetailsScreen(trip: trip),
       ),
     ).then((_) => setState(() {}));
-  }
-
-  void _openSchedulePasaDeliver() {
-    SchedulePasaDeliverSheet.show(
-      context,
-      onScheduled: () {
-        setState(() {
-          _selectedFilter = ActivityStatus.pasaDeliver;
-        });
-      },
-    );
   }
 
   List<ActivityTrip> _getCurrentTrips() {
@@ -69,19 +57,6 @@ class _PassengerActivityScreenState extends State<PassengerActivityScreen> {
           ),
         ),
       ),
-      floatingActionButton: _selectedFilter == ActivityStatus.pasaDeliver
-          ? FloatingActionButton.extended(
-              onPressed: _openSchedulePasaDeliver,
-              backgroundColor: AppTheme.accentEmerald,
-              foregroundColor: Colors.white,
-              elevation: 2,
-              icon: const Icon(Icons.add, size: 20),
-              label: const Text(
-                'Schedule',
-                style: TextStyle(fontWeight: FontWeight.w700, fontSize: 13),
-              ),
-            )
-          : null,
       body: Column(
         children: [
           // Fixed-height, fully-bounded 4-tab filter bar (Ongoing, Scheduled, Completed, Canceled)
@@ -169,19 +144,6 @@ class _PassengerActivityScreenState extends State<PassengerActivityScreen> {
               'When you book a ride or PasaDeliver, it will appear here.',
               style: TextStyle(fontSize: 12.5, color: Colors.grey.shade400),
             ),
-            if (_selectedFilter == ActivityStatus.pasaDeliver) ...[
-              const SizedBox(height: 16),
-              ElevatedButton.icon(
-                onPressed: _openSchedulePasaDeliver,
-                icon: const Icon(Icons.add, size: 18),
-                label: const Text('Schedule PasaDeliver'),
-                style: ElevatedButton.styleFrom(
-                  backgroundColor: AppTheme.accentEmerald,
-                  foregroundColor: Colors.white,
-                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
-                ),
-              ),
-            ],
           ],
         ),
       ),

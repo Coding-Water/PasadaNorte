@@ -1592,37 +1592,43 @@ class _FaqScreenState extends State<_FaqScreen> {
       'category': 'General',
       'q': 'What is PasadaNorte?',
       'a':
-          'PasadaNorte is a Laoag City tricycle ride-hailing and TODA dispatch platform built to make daily commuting safer, fairer, and easier to book from your phone.',
+          'PasadaNorte is Laoag City\'s official smart tricycle dispatch platform built with local TODAs and MINC. It connects verified commuters with licensed TODA tricycle drivers using Digital Pila (FIFO) queuing, transparent ordinance fares, and live GPS safety tracking.',
     },
     {
       'category': 'General',
-      'q': 'How are tricycle fares calculated?',
+      'q': 'How are fares calculated and paid?',
       'a':
-          'Fares follow official Laoag City tricycle rates based on road distance and your account tier (Regular, Student, or Senior / PWD).',
+          'All fares strictly follow Laoag City Ordinance No. 2023-005 based on road distance and your verified passenger tier (Regular, Student, or Senior / PWD with 20% statutory discount). Payment is Cash Only, paid directly to your driver upon drop-off — no hidden booking fees or e-wallet top-ups required.',
     },
     {
       'category': 'Account',
-      'q': 'Why can\'t I edit my name or birthday in My Profile?',
+      'q': 'Why can\'t I edit my name, birthday, or fare category?',
       'a':
-          'Registration details are locked after ID verification to protect fare-discount integrity and commuter safety. You can update your profile picture anytime.',
+          'Identity details and discount eligibility are locked after MINC ID & 1:1 Face Verification to prevent fare-discount misuse and keep every trip accountable. You can update your profile photo anytime in Account.',
+    },
+    {
+      'category': 'Account',
+      'q': 'What happens to my uploaded ID and selfie photos?',
+      'a':
+          'Under the Data Privacy Act of 2012 (RA 10173), your raw ID image and live biometric selfie are automatically purged once your account is approved or after 72 hours in staging. Only your verified status and account metadata are kept.',
     },
     {
       'category': 'Services',
-      'q': 'What is the difference between Standard Ride and Special Trip?',
+      'q': 'What is the difference between Book a Ride and PasaDeliver?',
       'a':
-          'Standard Ride dispatches the next available TODA unit along normal corridors, while Special Trip books a dedicated tricycle directly to your pinned drop-off.',
+          'Book a Ride dispatches the next verified TODA tricycle in the Digital Pila queue for point-to-point passenger travel. PasaDeliver (Padala / Pabili) lets a verified TODA driver pick up and deliver parcels, food, or documents across Laoag City at transparent ordinance-based rates (1.25x handling multiplier).',
     },
     {
       'category': 'Ride',
-      'q': 'How do I save frequent destinations like Home or School?',
+      'q': 'How do I save frequent places like Home, Work, or School?',
       'a':
-          'Open the Address tab in the bottom bar and tap Add Address to pin any Laoag City location on the map. Saved places appear as quick shortcuts when booking.',
+          'Open the Address tab in the bottom bar and tap Add Address to pin any Laoag City location on the map. Your saved places appear automatically as one-tap quick shortcuts whenever you book.',
     },
     {
       'category': 'Ride',
-      'q': 'Is my ride tracked for safety?',
+      'q': 'How do I contact my driver or get help in an emergency?',
       'a':
-          'Yes. Every active PasadaNorte trip is tracked live on the map and includes a quick emergency SOS button.',
+          'While your driver is on the way to pick you up, you can use in-app Live Chat or free Wi-Fi/Data Voice Call (with cellular fallback). Every active trip is tracked live on the map and includes an Emergency SOS button linked directly to Laoag City MINC & PNP dispatch.',
     },
   ];
 
@@ -1745,23 +1751,28 @@ class _ContactSupportScreen extends StatelessWidget {
     final channels = [
       {
         'icon': Icons.headset_mic_outlined,
-        'title': 'PasadaNorte Support Desk',
-        'subtitle': 'Laoag City TODA & MINC Help Center',
+        'title': 'PasadaNorte MINC & TODA Help Desk',
+        'subtitle': 'Laoag City Metro Ilocos Norte Council (MINC) Operations',
       },
       {
         'icon': Icons.email_outlined,
-        'title': 'Email Support',
-        'subtitle': 'support@pasadanorte.ph',
+        'title': 'Official Support Email',
+        'subtitle': 'support@pasadanorte.ph — Account, fare, or trip concerns',
       },
       {
         'icon': Icons.local_police_outlined,
-        'title': 'Emergency Dispatch Hotline',
-        'subtitle': 'Laoag PNP & CDRRMO: (077) 772-0256',
+        'title': 'Laoag PNP & CDRRMO Emergency Hotline',
+        'subtitle': '(077) 772-0256 • 24/7 Emergency & SOS Dispatch',
       },
       {
-        'icon': Icons.chat_bubble_outline_rounded,
+        'icon': Icons.sos_rounded,
+        'title': 'In-App Emergency SOS Sentinel',
+        'subtitle': 'Tap the red SOS button during any active trip to alert MINC & PNP with your live GPS',
+      },
+      {
+        'icon': Icons.location_city_outlined,
         'title': 'TODA Terminal Assistance',
-        'subtitle': 'Available 24/7 at Laoag Central Terminal',
+        'subtitle': 'On-site marshal support at Laoag City Central Terminal & accredited TODA Pilas',
       },
     ];
 
@@ -1902,7 +1913,7 @@ class _FeedbackScreenState extends State<_FeedbackScreen> {
               controller: _msgCtrl,
               maxLines: 5,
               decoration: InputDecoration(
-                hintText: 'Tell us how we can improve tricycle rides in Laoag...',
+                hintText: 'Share suggestions on rides, PasaDeliver, fares, or TODA service in Laoag City...',
                 filled: true,
                 fillColor: Colors.white,
                 border: OutlineInputBorder(
@@ -1998,7 +2009,7 @@ class _AboutUsScreen extends StatelessWidget {
               ),
               const SizedBox(height: 8),
               Text(
-                'PasadaNorte is a Laoag City smart paratransit platform designed to connect commuters and licensed TODA tricycle drivers with transparent ordinance-based fares, live GPS tracking, and real-time safety dispatch.',
+                'PasadaNorte is Laoag City\'s smart tricycle paratransit and TODA dispatch platform. Built in alignment with Laoag City Ordinance No. 2023-005 and the Data Privacy Act of 2012 (RA 10173), it connects verified commuters with licensed TODA drivers through fair Digital Pila queuing, upfront cash fares, PasaDeliver errands, and real-time SOS safety monitoring.',
                 style: TextStyle(
                   fontSize: 13.5,
                   color: Colors.grey.shade700,
@@ -2007,7 +2018,7 @@ class _AboutUsScreen extends StatelessWidget {
               ),
               const SizedBox(height: 14),
               Text(
-                'Version 1.0.0+1 • Laoag City, Ilocos Norte',
+                'Version $kAppVersion • Laoag City, Ilocos Norte',
                 style: TextStyle(
                   fontSize: 12,
                   fontWeight: FontWeight.w700,

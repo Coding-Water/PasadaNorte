@@ -50,13 +50,7 @@ class _RiderMapBookingScreenState extends State<RiderMapBookingScreen> {
   bool _isHybridSatellite = false;
   bool _hasRealGpsFix = false;
   StreamSubscription<Position>? _passengerGpsSub;
-  List<LocationPoint> _quickLandmarks = const [
-    LocationPoint(name: 'Public Market, Laoag City', latitude: 18.1960, longitude: 120.5936, zoneCode: 'Z01'),
-    LocationPoint(name: 'Sinking Bell Tower, Laoag City', latitude: 18.1977, longitude: 120.5934, zoneCode: 'Z03'),
-    LocationPoint(name: 'Robinsons Ilocos, San Nicolas', latitude: 18.1872, longitude: 120.5924, zoneCode: 'Z08'),
-    LocationPoint(name: 'MMSU Campus, Laoag City', latitude: 18.1945, longitude: 120.5880, zoneCode: 'Z02'),
-    LocationPoint(name: 'Provincial Hospital, Laoag City', latitude: 18.1989, longitude: 120.5973, zoneCode: 'Z05'),
-  ];
+  List<Map<String, dynamic>> _savedAddresses = const [];
 
   void _returnToPasadaNorteHome() {
     Navigator.pushAndRemoveUntil(
@@ -79,11 +73,29 @@ class _RiderMapBookingScreenState extends State<RiderMapBookingScreen> {
       if (mounted && _dropoffPoint != null) {
         _updateRouteAndFare();
       }
-      final liveLandmarks = await LocationService.getQuickLandmarkSuggestions();
-      if (mounted && liveLandmarks.isNotEmpty) {
-        setState(() => _quickLandmarks = liveLandmarks);
-      }
+      await _loadSavedAddresses();
     });
+  }
+
+  Future<void> _loadSavedAddresses() async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      final raw = prefs.getStringList('pasada_saved_addresses_v1') ?? const [];
+      final parsed = <Map<String, dynamic>>[];
+      for (final item in raw) {
+        try {
+          final decoded = jsonDecode(item);
+          if (decoded is Map<String, dynamic> &&
+              decoded['lat'] != null &&
+              decoded['lng'] != null) {
+            parsed.add(decoded);
+          }
+        } catch (_) {}
+      }
+      if (mounted) {
+        setState(() => _savedAddresses = parsed);
+      }
+    } catch (_) {}
   }
 
   void _startPassengerGpsStream() {
@@ -696,41 +708,63 @@ class _RiderMapBookingScreenState extends State<RiderMapBookingScreen> {
                       ),
                     ),
 
-                    // Quick one-tap Laoag landmark chips (synced from Supabase laoag_locations)
-                    if (!hasDestination) ...[
+                    // Quick one-tap saved address chips (Home, Work, etc. set up by the customer)
+                    if (!hasDestination && _savedAddresses.isNotEmpty) ...[
                       const SizedBox(height: 10),
                       SizedBox(
                         height: 34,
                         child: ListView(
                           scrollDirection: Axis.horizontal,
                           children: [
-                            for (final spot in _quickLandmarks)
-                              Padding(
-                                padding: const EdgeInsets.only(right: 8),
-                                child: ActionChip(
-                                  avatar: const Icon(
-                                    Icons.place_outlined,
-                                    size: 15,
-                                    color: AppTheme.accentEmerald,
-                                  ),
-                                  label: Text(
-                                    spot.name.split(',').first.trim(),
-                                    style: const TextStyle(
-                                      fontSize: 12,
-                                      fontWeight: FontWeight.w600,
-                                      color: AppTheme.primarySlate,
+                            for (final addr in _savedAddresses)
+                              Builder(
+                                builder: (_) {
+                                  final label =
+                                      (addr['label'] ?? 'Saved').toString().trim();
+                                  final address =
+                                      (addr['address'] ?? label).toString().trim();
+                                  final lower = label.toLowerCase();
+                                  final IconData chipIcon = lower.contains('home')
+                                      ? Icons.home_outlined
+                                      : (lower.contains('school') ||
+                                              lower.contains('univ'))
+                                          ? Icons.school_outlined
+                                          : (lower.contains('work') ||
+                                                  lower.contains('office'))
+                                              ? Icons.work_outline_rounded
+                                              : Icons.place_outlined;
+                                  return Padding(
+                                    padding: const EdgeInsets.only(right: 8),
+                                    child: ActionChip(
+                                      avatar: Icon(
+                                        chipIcon,
+                                        size: 15,
+                                        color: AppTheme.accentEmerald,
+                                      ),
+                                      label: Text(
+                                        label,
+                                        style: const TextStyle(
+                                          fontSize: 12,
+                                          fontWeight: FontWeight.w600,
+                                          color: AppTheme.primarySlate,
+                                        ),
+                                      ),
+                                      backgroundColor: const Color(0xFFF8FAFC),
+                                      side: BorderSide(color: Colors.grey.shade300),
+                                      visualDensity: VisualDensity.compact,
+                                      onPressed: () {
+                                        setState(() {
+                                          _dropoffPoint = LocationPoint(
+                                            name: address.isNotEmpty ? address : label,
+                                            latitude: (addr['lat'] as num).toDouble(),
+                                            longitude: (addr['lng'] as num).toDouble(),
+                                          );
+                                        });
+                                        _updateRouteAndFare();
+                                      },
                                     ),
-                                  ),
-                                  backgroundColor: const Color(0xFFF8FAFC),
-                                  side: BorderSide(color: Colors.grey.shade300),
-                                  visualDensity: VisualDensity.compact,
-                                  onPressed: () {
-                                    setState(() {
-                                      _dropoffPoint = spot;
-                                    });
-                                    _updateRouteAndFare();
-                                  },
-                                ),
+                                  );
+                                },
                               ),
                           ],
                         ),
