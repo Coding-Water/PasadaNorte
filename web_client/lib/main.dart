@@ -634,7 +634,7 @@ class _WebAdminDashboardState extends State<WebAdminDashboard> {
       (_) => unawaited(_refreshDriverPresenceFromSupabase()),
     );
     _idleAutoRefreshTimer = Timer.periodic(
-      const Duration(seconds: 3),
+      const Duration(seconds: 10),
       (_) => _maybeIdleAutoRefresh(),
     );
   }
@@ -645,7 +645,7 @@ class _WebAdminDashboardState extends State<WebAdminDashboard> {
 
   void _maybeIdleAutoRefresh() {
     if (!mounted || _isSyncing) return;
-    if (DateTime.now().difference(_lastUserInteraction) < const Duration(seconds: 3)) {
+    if (DateTime.now().difference(_lastUserInteraction) < const Duration(seconds: 10)) {
       return;
     }
     if (ModalRoute.of(context)?.isCurrent != true) return;
