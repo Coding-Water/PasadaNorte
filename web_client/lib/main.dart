@@ -602,6 +602,8 @@ class _WebAdminDashboardState extends State<WebAdminDashboard> {
   RealtimeChannel? _dispatchChannel;
   Timer? _graceCountdownTimer;
   Timer? _driverPresenceRefreshTimer;
+  Timer? _idleAutoRefreshTimer;
+  DateTime _lastUserInteraction = DateTime.now();
 
   // Resolved Incident Reports & History State
   final List<Map<String, dynamic>> _incidentReports = [];
@@ -631,6 +633,25 @@ class _WebAdminDashboardState extends State<WebAdminDashboard> {
       const Duration(seconds: 25),
       (_) => unawaited(_refreshDriverPresenceFromSupabase()),
     );
+    _idleAutoRefreshTimer = Timer.periodic(
+      const Duration(seconds: 3),
+      (_) => _maybeIdleAutoRefresh(),
+    );
+  }
+
+  void _markUserActive() {
+    _lastUserInteraction = DateTime.now();
+  }
+
+  void _maybeIdleAutoRefresh() {
+    if (!mounted || _isSyncing) return;
+    if (DateTime.now().difference(_lastUserInteraction) < const Duration(seconds: 3)) {
+      return;
+    }
+    if (ModalRoute.of(context)?.isCurrent != true) return;
+    final focusedWidget = FocusManager.instance.primaryFocus?.context?.widget;
+    if (focusedWidget is EditableText) return;
+    unawaited(_syncFromSupabase());
   }
 
   String _formatSmsGateAge(int? ageSeconds) {
@@ -890,6 +911,7 @@ class _WebAdminDashboardState extends State<WebAdminDashboard> {
     _graceCountdownTimer?.cancel();
     _smsGateStatusTimer?.cancel();
     _driverPresenceRefreshTimer?.cancel();
+    _idleAutoRefreshTimer?.cancel();
     super.dispose();
   }
 
@@ -2000,6 +2022,7 @@ class _WebAdminDashboardState extends State<WebAdminDashboard> {
   }
 
   Future<void> _syncFromSupabase() async {
+    if (_isSyncing) return;
     setState(() => _isSyncing = true);
     try {
       final res = await Supabase.instance.client
@@ -2706,7 +2729,11 @@ class _WebAdminDashboardState extends State<WebAdminDashboard> {
     const cardBg = WebTheme.surfaceCard;
     const borderClr = WebTheme.borderSubtle;
 
-    return LayoutBuilder(
+    return Listener(
+      behavior: HitTestBehavior.translucent,
+      onPointerDown: (_) => _markUserActive(),
+      onPointerSignal: (_) => _markUserActive(),
+      child: LayoutBuilder(
       builder: (context, constraints) {
         final isDesktop = constraints.maxWidth >= 1024;
         return Scaffold(
@@ -3057,6 +3084,7 @@ class _WebAdminDashboardState extends State<WebAdminDashboard> {
       ),
         );
       },
+    ),
     );
   }
 
