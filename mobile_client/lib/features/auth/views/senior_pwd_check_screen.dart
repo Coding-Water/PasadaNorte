@@ -29,6 +29,7 @@ class SeniorPwdCheckScreen extends StatelessWidget {
         elevation: 0,
         centerTitle: false,
         leading: IconButton(
+          tooltip: 'Back',
           icon: const Icon(Icons.arrow_back_ios_new_rounded, color: AppTheme.primarySlate, size: 20),
           onPressed: () => Navigator.pop(context),
         ),

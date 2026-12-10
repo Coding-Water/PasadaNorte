@@ -129,7 +129,10 @@ class _RiderMapBookingScreenState extends State<RiderMapBookingScreen> {
     super.dispose();
   }
 
+  int _routeRequestSeq = 0;
+
   Future<void> _updateRouteAndFare() async {
+    final seq = ++_routeRequestSeq;
     final dropoff = _dropoffPoint;
     if (dropoff == null) {
       setState(() {
@@ -157,7 +160,7 @@ class _RiderMapBookingScreenState extends State<RiderMapBookingScreen> {
     });
 
     final route = await LocationService.fetchRoadRoute(_pickupPoint, dropoff);
-    if (!mounted) return;
+    if (!mounted || seq != _routeRequestSeq) return;
 
     setState(() {
       _isRouting = false;
@@ -248,12 +251,13 @@ class _RiderMapBookingScreenState extends State<RiderMapBookingScreen> {
     });
 
     _updateRouteAndFare();
+    final geocodeSeq = _routeRequestSeq;
 
     final streetName = await LocationService.reverseGeocodePoint(
       point.latitude,
       point.longitude,
     );
-    if (!mounted) return;
+    if (!mounted || geocodeSeq != _routeRequestSeq) return;
 
     setState(() {
       _dropoffPoint = LocationPoint(
@@ -1278,6 +1282,7 @@ class _LocationSearchSheetState extends State<_LocationSearchSheet> {
                                 )
                               : (hasQuery
                                   ? IconButton(
+                                      tooltip: 'Clear search',
                                       icon: const Icon(Icons.clear, size: 18),
                                       onPressed: () {
                                         _searchController.clear();
@@ -1285,31 +1290,6 @@ class _LocationSearchSheetState extends State<_LocationSearchSheet> {
                                       },
                                     )
                                   : null),
-                        ),
-                      ),
-                    ),
-                    const SizedBox(width: 10),
-                    InkWell(
-                      onTap: () {
-                        _searchController.clear();
-                        _onQueryChanged('');
-                        _searchFocusNode.requestFocus();
-                      },
-                      borderRadius: BorderRadius.circular(20),
-                      child: Container(
-                        width: 38,
-                        height: 38,
-                        decoration: BoxDecoration(
-                          shape: BoxShape.circle,
-                          border: Border.all(
-                            color: AppTheme.accentEmerald,
-                            width: 1.5,
-                          ),
-                        ),
-                        child: const Icon(
-                          Icons.add_rounded,
-                          color: AppTheme.accentEmerald,
-                          size: 20,
                         ),
                       ),
                     ),

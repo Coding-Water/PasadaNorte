@@ -14,7 +14,6 @@ import '../../../core/services/supabase_service.dart';
 import '../../../core/services/toda_queue_service.dart';
 import '../../../core/services/system_notification_service.dart';
 import '../../../core/theme/app_theme.dart';
-import '../../auth/views/welcome_onboarding_screen.dart';
 import 'driver_account_screen.dart';
 import 'driver_active_trip_screen.dart';
 import 'driver_activity_screen.dart';
@@ -52,23 +51,6 @@ class _DriverMapDutyScreenState extends State<DriverMapDutyScreen>
   Timer? _fifoDispatchDelayTimer;
   DateTime? _terminalEnteredAt;
   String? _queuedTerminalId;
-
-  void _returnToPasadaNorteHome() {
-    if (_driverPhone.isNotEmpty) {
-      unawaited(
-        SupabaseService.setDriverDutyStatus(
-          phoneNumber: _driverPhone,
-          isOnline: false,
-        ),
-      );
-    }
-    unawaited(SessionCacheService.clearSession());
-    Navigator.pushAndRemoveUntil(
-      context,
-      MaterialPageRoute(builder: (_) => const WelcomeOnboardingScreen()),
-      (route) => false,
-    );
-  }
 
   StreamSubscription<Map<String, dynamic>>? _rideRequestedSubscription;
   StreamSubscription<List<Map<String, dynamic>>>? _todaTerminalsSub;
@@ -559,32 +541,14 @@ class _DriverMapDutyScreenState extends State<DriverMapDutyScreen>
 
   Future<void> _refreshLivePilaQueues() async {
     try {
-      final rows = await Supabase.instance.client
-          .from('driver_applications')
-          .select(
-            'id, full_name, phone_number, plate_or_mv_file, toda_code, '
-            'is_online, in_pila_terminal_id, pila_joined_at, last_seen_at',
-          )
-          .eq('is_online', true);
+      final rows = await SupabaseService.fetchOnlinePilaDrivers();
       if (!mounted) return;
-      _applyLivePilaRows(
-        (rows as List)
-            .whereType<Map>()
-            .map((e) => Map<String, dynamic>.from(e))
-            .toList(),
-      );
+      _applyLivePilaRows(rows);
     } catch (_) {}
   }
 
   void _listenToLivePilaDrivers() {
     unawaited(_refreshLivePilaQueues());
-    try {
-      _pilaDriversSub = Supabase.instance.client
-          .from('driver_applications')
-          .stream(primaryKey: ['id'])
-          .eq('is_online', true)
-          .listen(_applyLivePilaRows, onError: (_) {});
-    } catch (_) {}
   }
 
   void _listenToRealtimeDispatches() {
@@ -727,9 +691,9 @@ class _DriverMapDutyScreenState extends State<DriverMapDutyScreen>
       _isOnline = !_isOnline;
     });
     _presenceHeartbeatTimer?.cancel();
-    _connectivityTimer?.cancel();
     _pilaDwellTimer?.cancel();
     if (_isOnline) {
+      _startConnectivityMonitor();
       _presenceHeartbeatTimer = Timer.periodic(
         const Duration(seconds: 45),
         (_) {
@@ -745,9 +709,7 @@ class _DriverMapDutyScreenState extends State<DriverMapDutyScreen>
           }
         },
       );
-      // Re-evaluate stationary dwell every 3 seconds so parked drivers inside a
-      // TODA geofence auto-join once dwellTimeSeconds elapses without needing movement,
-      // and periodically refresh cloud Pila ranks as a realtime fallback.
+      // Re-evaluate stationary dwell every 3 seconds; refresh cloud Pila every 21s via scoped RPC
       var dwellTick = 0;
       _pilaDwellTimer = Timer.periodic(
         const Duration(seconds: 3),
@@ -756,7 +718,7 @@ class _DriverMapDutyScreenState extends State<DriverMapDutyScreen>
           if (_isOnline && !_isOnActiveTrip && _hasRealGpsFix && mounted) {
             _evaluateDriverPilaPresence();
           }
-          if (_isOnline && !_isOnActiveTrip && mounted && dwellTick % 2 == 0) {
+          if (_isOnline && !_isOnActiveTrip && mounted && dwellTick % 7 == 0) {
             unawaited(_refreshLivePilaQueues());
           }
         },
@@ -1954,14 +1916,33 @@ class _DriverMapDutyScreenState extends State<DriverMapDutyScreen>
           ElevatedButton(
             onPressed: () async {
               Navigator.pop(ctx);
-              await SupabaseService.broadcastSosAlert(
+              final ok = await SupabaseService.broadcastSosAlert(
                 driverName: widget.fullName,
                 latitude: _driverLocation.latitude,
                 longitude: _driverLocation.longitude,
                 reason: 'DUTY_MAP_SOS_ALERT',
               );
-              if (mounted) {
-                              }
+              if (!mounted) return;
+              if (ok) {
+                ScaffoldMessenger.of(context).showSnackBar(
+                  const SnackBar(
+                    content: Text('Emergency SOS broadcast to Laoag PNP & TODA Dispatch.'),
+                    backgroundColor: AppTheme.cancelRed,
+                  ),
+                );
+              } else {
+                ScaffoldMessenger.of(context).showSnackBar(
+                  SnackBar(
+                    content: const Text('SOS offline — tap Call 911 for direct emergency help.'),
+                    backgroundColor: AppTheme.cancelRed,
+                    action: SnackBarAction(
+                      label: 'CALL 911',
+                      textColor: Colors.white,
+                      onPressed: () => SupabaseService.launchCellularPhoneCall('911'),
+                    ),
+                  ),
+                );
+              }
             },
             style: ElevatedButton.styleFrom(
               backgroundColor: Colors.red.shade700,
@@ -2203,21 +2184,10 @@ class _DriverMapDutyScreenState extends State<DriverMapDutyScreen>
                   Row(
                     mainAxisAlignment: MainAxisAlignment.spaceBetween,
                     children: [
-                      Row(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          _buildCircleAction(
-                            icon: Icons.home_rounded,
-                            tooltip: 'Back to Home',
-                            onTap: _returnToPasadaNorteHome,
-                          ),
-                          const SizedBox(width: 8),
-                          _buildCircleAction(
-                            icon: _isHybridSatellite ? Icons.map_rounded : Icons.satellite_alt_rounded,
-                            tooltip: _isHybridSatellite ? 'Standard Map' : 'Satellite Map',
-                            onTap: () => setState(() => _isHybridSatellite = !_isHybridSatellite),
-                          ),
-                        ],
+                      _buildCircleAction(
+                        icon: _isHybridSatellite ? Icons.map_rounded : Icons.satellite_alt_rounded,
+                        tooltip: _isHybridSatellite ? 'Standard Map' : 'Satellite Map',
+                        onTap: () => setState(() => _isHybridSatellite = !_isHybridSatellite),
                       ),
                       const SizedBox(width: 8),
                       // Center Duty Status Pill
@@ -2474,47 +2444,28 @@ class _DriverMapDutyScreenState extends State<DriverMapDutyScreen>
                     pilaLabel = 'Not in Pila • Outside Bay';
                   }
 
-                  return Row(
-                    children: [
-                      Expanded(
-                        child: OutlinedButton.icon(
-                          onPressed: _showDigitalPilaStatusSheet,
-                          style: OutlinedButton.styleFrom(
-                            minimumSize: const Size(0, 48),
-                            padding: const EdgeInsets.symmetric(horizontal: 8),
-                            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
-                          ),
-                          icon: const Icon(Icons.format_list_numbered_rounded, size: 18),
-                          label: const Text(
-                            'Queue Status',
-                            style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w700),
-                          ),
-                        ),
+                  return SizedBox(
+                    width: double.infinity,
+                    child: ElevatedButton.icon(
+                      onPressed: _showDigitalPilaStatusSheet,
+                      style: ElevatedButton.styleFrom(
+                        backgroundColor: isDriverInQueue
+                            ? AppTheme.accentEmerald
+                            : AppTheme.primarySlate,
+                        foregroundColor: Colors.white,
+                        minimumSize: const Size(double.infinity, 48),
+                        padding: const EdgeInsets.symmetric(horizontal: 14),
+                        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
                       ),
-                      const SizedBox(width: 10),
-                      Expanded(
-                        flex: 2,
-                        child: ElevatedButton(
-                          onPressed: _showDigitalPilaStatusSheet,
-                          style: ElevatedButton.styleFrom(
-                            backgroundColor: isDriverInQueue
-                                ? AppTheme.accentEmerald
-                                : AppTheme.primarySlate,
-                            foregroundColor: Colors.white,
-                            minimumSize: const Size(0, 48),
-                            padding: const EdgeInsets.symmetric(horizontal: 10),
-                            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
-                          ),
-                          child: Text(
-                            pilaLabel,
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            textAlign: TextAlign.center,
-                            style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w800),
-                          ),
-                        ),
+                      icon: const Icon(Icons.format_list_numbered_rounded, size: 18),
+                      label: Text(
+                        pilaLabel,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        textAlign: TextAlign.center,
+                        style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w800),
                       ),
-                    ],
+                    ),
                   );
                 },
               ),

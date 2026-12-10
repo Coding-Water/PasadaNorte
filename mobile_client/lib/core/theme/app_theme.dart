@@ -6,6 +6,8 @@ class AppTheme {
   static const Color primarySlate = Color(0xFF0F172A); // Primary Deep Slate Heading
   static const Color inkSecondary = Color(0xFF475569); // Secondary label (7.58:1 on white)
   static const Color inkMuted = Color(0xFF64748B); // Muted caption / inactive nav (4.76:1 on white)
+  static const Color textSubtle = inkSecondary;
+  static const Color textMuted = inkMuted;
   static const Color accentEmerald = Color(0xFF007A37); // PasadaNorte Emerald Green (5.47:1 on white)
   static const Color accentEmeraldLight = Color(0xFFE8F8EF); // Soft Mint Pill / Surface
   static const Color accentEmeraldDark = Color(0xFF065F46); // Deep Emerald for text & badges on mint surfaces
@@ -88,7 +90,7 @@ class AppTheme {
       outlinedButtonTheme: OutlinedButtonThemeData(
         style: OutlinedButton.styleFrom(
           foregroundColor: primarySlate,
-          minimumSize: const Size(double.infinity, 52),
+          minimumSize: const Size(64, 48),
           side: const BorderSide(color: Color(0xFFE0E0E0), width: 1.5),
           shape: RoundedRectangleBorder(
             borderRadius: BorderRadius.circular(28),

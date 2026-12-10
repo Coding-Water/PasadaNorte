@@ -596,12 +596,15 @@ extension _OperationsSection on _WebAdminDashboardState {
 
   void _ensureGraceTimerRunning() {
     if (_graceCountdownTimer?.isActive ?? false) return;
-    _graceCountdownTimer = Timer.periodic(const Duration(seconds: 1), (_) {
+    _graceCountdownTimer = Timer.periodic(const Duration(seconds: 30), (_) {
       if (!mounted) return;
-      final hasAnyGrace = _driverDirectory.any(
-        (d) => d['renewal_grace_until'] != null && d['renewal_grace_until'].toString().isNotEmpty,
-      );
-      if (hasAnyGrace) {
+      final hasActiveGrace = _driverDirectory.any((d) {
+        final raw = d['renewal_grace_until']?.toString();
+        if (raw == null || raw.isEmpty) return false;
+        final dt = DateTime.tryParse(raw);
+        return dt != null && dt.isAfter(DateTime.now());
+      });
+      if (hasActiveGrace) {
         _refresh(() {});
       }
     });
@@ -3130,6 +3133,32 @@ extension _OperationsSection on _WebAdminDashboardState {
                       tooltip: 'Delete TODA Pila',
                       onPressed: () async {
                         final deletedId = t['id'].toString();
+                        final termName = (t['name'] ?? 'this TODA Pila').toString();
+                        final confirmed = await showDialog<bool>(
+                          context: context,
+                          builder: (ctx) => AlertDialog(
+                            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+                            title: const Text('Delete TODA Pila?'),
+                            content: Text(
+                              'Permanently delete "$termName" from live driver maps and Pila queues?',
+                            ),
+                            actions: [
+                              TextButton(
+                                onPressed: () => Navigator.pop(ctx, false),
+                                child: const Text('Cancel'),
+                              ),
+                              ElevatedButton(
+                                onPressed: () => Navigator.pop(ctx, true),
+                                style: ElevatedButton.styleFrom(
+                                  backgroundColor: WebTheme.dangerSolid,
+                                  foregroundColor: Colors.white,
+                                ),
+                                child: const Text('Delete'),
+                              ),
+                            ],
+                          ),
+                        );
+                        if (confirmed != true || !mounted) return;
                         _refresh(() {
                           _terminals.removeWhere((item) => item['id'] == deletedId);
                           if (_selectedCalibrationTerminalId == deletedId) {
@@ -3139,7 +3168,7 @@ extension _OperationsSection on _WebAdminDashboardState {
                         });
                         await _deleteTodaTerminalFromSupabase(deletedId);
                       },
-                      icon: const Icon(Icons.delete_outline_rounded, size: 18, color: Colors.red),
+                      icon: const Icon(Icons.delete_outline_rounded, size: 18, color: WebTheme.dangerSolid),
                     ),
                   ],
                 ),

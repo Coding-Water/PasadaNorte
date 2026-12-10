@@ -23,6 +23,7 @@ class _WelcomeOnboardingScreenState extends State<WelcomeOnboardingScreen> {
   static const Color _darkHeading = Color(0xFF212121);
   static const Color _subtitleGrey = Color(0xFF757575);
   static const Color _dotInactive = Color(0xFFE0E0E0);
+  bool _isNavigating = false;
 
   final List<Map<String, String>> _slides = [
     {
@@ -36,9 +37,9 @@ class _WelcomeOnboardingScreenState extends State<WelcomeOnboardingScreen> {
           'Book a point-to-point tricycle ride or send parcels with PasaDeliver, dispatched fairly from Digital Pila terminal queues.',
     },
     {
-      'title': 'Secure Payments &\nTransparent Ordinance Fares',
+      'title': 'Transparent Ordinance Fares &\nDirect Cash Settlement',
       'subtitle':
-          'Say hello to convenience payments. Pay for your rides securely using Cash, Maya, GCash QR Ph, or TODA terminal digital dispatch.',
+          'Know your official Laoag City Ordinance 2023-005 fare upfront before boarding, and settle cleanly in cash directly with your verified driver.',
     },
   ];
 
@@ -56,18 +57,24 @@ class _WelcomeOnboardingScreenState extends State<WelcomeOnboardingScreen> {
   }
 
   Future<void> _handleNavigation({required bool startInRegisterMode}) async {
-    await OnboardingPreferencesService.markOnboardingCompleted();
-    if (!mounted) return;
-    await AndroidPermissionsService.ensureAllPermissionsSequential(context);
-    if (!mounted) return;
-    Navigator.pushReplacement(
-      context,
-      MaterialPageRoute(
-        builder: (_) => PhoneInputScreen(
-          initialIsRegisterMode: startInRegisterMode,
+    if (_isNavigating) return;
+    setState(() => _isNavigating = true);
+    try {
+      await OnboardingPreferencesService.markOnboardingCompleted();
+      if (!mounted) return;
+      await AndroidPermissionsService.ensureAllPermissionsSequential(context);
+      if (!mounted) return;
+      Navigator.pushReplacement(
+        context,
+        MaterialPageRoute(
+          builder: (_) => PhoneInputScreen(
+            initialIsRegisterMode: startInRegisterMode,
+          ),
         ),
-      ),
-    );
+      );
+    } finally {
+      if (mounted) setState(() => _isNavigating = false);
+    }
   }
 
   @override

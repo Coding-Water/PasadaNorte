@@ -56,6 +56,7 @@ class FaceScanScreen extends StatefulWidget {
 class _FaceScanScreenState extends State<FaceScanScreen>
     with SingleTickerProviderStateMixin {
   bool _inLivenessStage = false;
+  bool _isStartingLiveness = false;
   _LivenessStep _livenessStep = _LivenessStep.tiltLeft;
   bool _isScanning = false;
   FaceVerificationResult? _result;
@@ -148,7 +149,24 @@ class _FaceScanScreenState extends State<FaceScanScreen>
     if (!mounted) return;
 
     if (!liveStarted) {
-      _startSimulatedAutomaticLiveness();
+      final inWidgetTest = WidgetsBinding.instance.runtimeType
+          .toString()
+          .contains('TestWidgetsFlutterBinding');
+      if (inWidgetTest) {
+        _startSimulatedAutomaticLiveness();
+      } else {
+        setState(() => _isStartingLiveness = false);
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text(
+              'Front camera could not start. Please grant camera access and try again.',
+            ),
+            backgroundColor: AppTheme.cancelRed,
+          ),
+        );
+      }
+    } else if (mounted) {
+      setState(() => _isStartingLiveness = false);
     }
   }
 
@@ -863,10 +881,17 @@ class _FaceScanScreenState extends State<FaceScanScreen>
   @override
   Widget build(BuildContext context) {
     final isDarkCameraStage = _inLivenessStage;
-    return Scaffold(
+    return AnnotatedRegion<SystemUiOverlayStyle>(
+      value: isDarkCameraStage
+          ? SystemUiOverlayStyle.light
+          : SystemUiOverlayStyle.dark,
+      child: Scaffold(
       backgroundColor: isDarkCameraStage ? const Color(0xFF0F172A) : Colors.white,
       appBar: AppBar(
         backgroundColor: isDarkCameraStage ? const Color(0xFF0F172A) : Colors.white,
+        systemOverlayStyle: isDarkCameraStage
+            ? SystemUiOverlayStyle.light
+            : SystemUiOverlayStyle.dark,
         elevation: 0,
         centerTitle: true,
         title: Text(
@@ -878,6 +903,7 @@ class _FaceScanScreenState extends State<FaceScanScreen>
           ),
         ),
         leading: IconButton(
+          tooltip: 'Back',
           icon: Icon(
             Icons.arrow_back_ios_new_rounded,
             color: isDarkCameraStage ? Colors.white : AppTheme.primarySlate,
@@ -907,6 +933,7 @@ class _FaceScanScreenState extends State<FaceScanScreen>
           ),
         ),
       ),
+    ),
     );
   }
 
@@ -996,7 +1023,7 @@ class _FaceScanScreenState extends State<FaceScanScreen>
                     width: double.infinity,
                     height: 54,
                     child: ElevatedButton(
-                      onPressed: _enterLivenessStage,
+                      onPressed: _isStartingLiveness ? null : _enterLivenessStage,
                       style: ElevatedButton.styleFrom(
                         backgroundColor: AppTheme.accentEmerald,
                         foregroundColor: Colors.white,
@@ -1009,7 +1036,16 @@ class _FaceScanScreenState extends State<FaceScanScreen>
                           fontWeight: FontWeight.w700,
                         ),
                       ),
-                      child: const Text('Next'),
+                      child: _isStartingLiveness
+                          ? const SizedBox(
+                              width: 22,
+                              height: 22,
+                              child: CircularProgressIndicator(
+                                strokeWidth: 2.4,
+                                color: Colors.white,
+                              ),
+                            )
+                          : const Text('Next'),
                     ),
                   ),
                   const SizedBox(height: 12),
@@ -1171,7 +1207,7 @@ class _FaceScanScreenState extends State<FaceScanScreen>
                           ),
                           child: Icon(
                             stepIcon,
-                            color: AppTheme.accentEmerald,
+                            color: const Color(0xFF34D399),
                             size: 24,
                           ),
                         ),

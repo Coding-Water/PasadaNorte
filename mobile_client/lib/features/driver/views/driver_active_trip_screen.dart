@@ -495,7 +495,9 @@ class _DriverActiveTripScreenState extends State<DriverActiveTripScreen>
             targetTerminal.centerPoint.longitude,
           ) *
           1000.0;
-      if (distToTerminal <= targetTerminal.radiusMeters) {
+      if (distToTerminal <= targetTerminal.radiusMeters && !_hasArrivedAtPila) {
+        _hasArrivedAtPila = true;
+        _gpsSub?.cancel();
         _onArrivedAtPila(targetTerminal, distToTerminal);
       }
     }
@@ -773,18 +775,16 @@ class _DriverActiveTripScreenState extends State<DriverActiveTripScreen>
                         const SizedBox(width: 14),
                         Expanded(
                           child: ElevatedButton.icon(
-                            onPressed: () {
+                            onPressed: () async {
                               setCallState(() => isConnected = true);
-                              unawaited(
-                                WebRtcVoiceCallService.instance.prepareAsCallee(
-                                  localRole: 'driver',
-                                  localName: widget.driverName,
-                                  localPhone: _resolvedDriverPhone,
-                                  rideId: widget.rideId,
-                                  speakerOn: isSpeaker,
-                                ),
+                              await WebRtcVoiceCallService.instance.prepareAsCallee(
+                                localRole: 'driver',
+                                localName: widget.driverName,
+                                localPhone: _resolvedDriverPhone,
+                                rideId: widget.rideId,
+                                speakerOn: isSpeaker,
                               );
-                              SupabaseService.sendTripCallSignal(
+                              await SupabaseService.sendTripCallSignal(
                                 callerRole: 'driver',
                                 callerName: widget.driverName,
                                 callerPhone: _resolvedDriverPhone,
@@ -1603,13 +1603,18 @@ class _DriverActiveTripScreenState extends State<DriverActiveTripScreen>
     );
   }
 
+  bool _hasArrivedAtPila = false;
+  bool _tripRecorded = false;
+
   Future<void> _recordCompletedTrip() async {
+    if (_tripRecorded) return;
+    _tripRecorded = true;
     try {
       await DriverStatsService.recordTrip(
         fare: widget.discountedFare,
         passengerName: widget.passengerName,
         route: '${widget.pickupPoint.name} ➔ ${widget.dropoffPoint.name}',
-        isCash: _cashReceived,
+        isCash: true,
       );
     } catch (_) {}
 
@@ -1619,16 +1624,17 @@ class _DriverActiveTripScreenState extends State<DriverActiveTripScreen>
         fare: widget.discountedFare,
         distanceKm: widget.distanceKm,
         passengerName: widget.passengerName,
-        paymentMethod: widget.paymentMethod,
+        paymentMethod: 'Cash (Pay Driver Directly)',
         destination: widget.dropoffPoint.name,
         dropoffLat: widget.dropoffPoint.latitude,
         dropoffLng: widget.dropoffPoint.longitude,
+        expectedFare: widget.discountedFare,
       );
       if (!saved && mounted && SupabaseService.lastWriteError != null) {
         ScaffoldMessenger.of(context).showSnackBar(
           const SnackBar(
             content: Text('Trip saved locally; cloud sync will retry when online.'),
-            backgroundColor: Colors.orange,
+            backgroundColor: Color(0xFFB45309),
           ),
         );
       }
@@ -1637,7 +1643,7 @@ class _DriverActiveTripScreenState extends State<DriverActiveTripScreen>
     try {
       await SystemNotificationService.showTripCompletedNotification(
         fareAmount: widget.discountedFare,
-        paymentMethod: _cashReceived ? 'Cash' : 'GCash',
+        paymentMethod: 'Cash',
       );
     } catch (_) {}
   }
@@ -2675,7 +2681,9 @@ class _DriverActiveTripScreenState extends State<DriverActiveTripScreen>
               ),
             ],
           ),
-          child: Column(
+          child: SafeArea(
+            top: false,
+            child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
               // Drag Handle with tap toggle
@@ -2735,6 +2743,7 @@ class _DriverActiveTripScreenState extends State<DriverActiveTripScreen>
                 ),
               ],
             ],
+          ),
           ),
         ),
       ),
@@ -3177,7 +3186,7 @@ class _DriverActiveTripScreenState extends State<DriverActiveTripScreen>
                   child: Container(
                     key: const Key('driver_chat_unread_badge'),
                     padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 2),
-                    constraints: const BoxConstraints(minWidth: 44, minHeight: 44),
+                    constraints: const BoxConstraints(minWidth: 18, minHeight: 18),
                     decoration: BoxDecoration(
                       color: AppTheme.cancelRed,
                       shape: BoxShape.circle,

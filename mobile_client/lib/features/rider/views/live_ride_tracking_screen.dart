@@ -522,6 +522,8 @@ class _LiveRideTrackingScreenState extends State<LiveRideTrackingScreen>
       if (phone.isNotEmpty) _passengerPhone = phone;
     } catch (_) {}
 
+    SupabaseService.joinRideChannel(_activeRideId);
+
     // Broadcast ride request to all online drivers via Supabase Realtime WebSocket
     unawaited(
       SupabaseService.broadcastRideRequest(
@@ -535,7 +537,7 @@ class _LiveRideTrackingScreenState extends State<LiveRideTrackingScreen>
         dropoffLat: widget.dropoffPoint.latitude,
         dropoffLng: widget.dropoffPoint.longitude,
         fare: widget.fareBreakdown.finalFare,
-        regularFare: widget.fareBreakdown.subtotal,
+        regularFare: widget.fareBreakdown.grossFare,
         distanceKm: widget.fareBreakdown.distanceKm,
         passengerCategory: widget.fareBreakdown.category.name.toUpperCase(),
         paymentMethod: widget.paymentMethod,
@@ -806,9 +808,9 @@ class _LiveRideTrackingScreenState extends State<LiveRideTrackingScreen>
               '${widget.fareBreakdown.distanceKm.toStringAsFixed(1)} km · Completed',
           pickupLocation: widget.pickupPoint.name,
           dropoffLocation: widget.dropoffPoint.name,
-          tripFare: widget.fareBreakdown.subtotal,
+          tripFare: widget.fareBreakdown.grossFare,
           discount: widget.fareBreakdown.discountAmount,
-          paymentMethod: 'Cash (Pay Driver Directly)',
+          paymentMethod: widget.paymentMethod,
           transactionId: 'TRX${nowMs.toString().substring(4)}',
           bookingId: 'BKG${nowMs.toString().substring(6)}',
           driverName: _matchedDriver['name'] ?? 'Assigned Driver',
@@ -978,7 +980,75 @@ class _LiveRideTrackingScreenState extends State<LiveRideTrackingScreen>
     _stageUpdateSub?.cancel();
     _radarPulseController.dispose();
     _lowRatingFeedbackController.dispose();
+    SupabaseService.leaveRideChannel();
     super.dispose();
+  }
+
+  Future<void> _confirmPassengerSos() async {
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+        title: const Row(
+          children: [
+            Icon(Icons.sos_rounded, color: AppTheme.cancelRed, size: 28),
+            SizedBox(width: 8),
+            Expanded(
+              child: Text(
+                'Emergency SOS Alert',
+                style: TextStyle(fontSize: 17, fontWeight: FontWeight.w800),
+              ),
+            ),
+          ],
+        ),
+        content: const Text(
+          'Send an urgent distress alert with your live GPS location to Laoag City PNP & MINC Dispatch?',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, false),
+            child: const Text('Cancel'),
+          ),
+          ElevatedButton(
+            onPressed: () => Navigator.pop(ctx, true),
+            style: ElevatedButton.styleFrom(
+              backgroundColor: AppTheme.cancelRed,
+              foregroundColor: Colors.white,
+              minimumSize: const Size(0, 44),
+            ),
+            child: const Text('SEND SOS'),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true || !mounted) return;
+    final ok = await SupabaseService.broadcastSosAlert(
+      driverName: '${widget.passengerName} (Passenger)',
+      latitude: widget.pickupPoint.latitude,
+      longitude: widget.pickupPoint.longitude,
+      reason: 'PASSENGER_ACTIVE_RIDE_SOS',
+    );
+    if (!mounted) return;
+    if (ok) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Emergency SOS sent to Laoag PNP & MINC Dispatch.'),
+          backgroundColor: AppTheme.cancelRed,
+        ),
+      );
+    } else {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: const Text('No internet — tap Call 911 for direct emergency help.'),
+          backgroundColor: AppTheme.cancelRed,
+          action: SnackBarAction(
+            label: 'CALL 911',
+            textColor: Colors.white,
+            onPressed: () => SupabaseService.launchCellularPhoneCall('911'),
+          ),
+        ),
+      );
+    }
   }
 
   void _recenterMap() {
@@ -1755,6 +1825,35 @@ class _LiveRideTrackingScreenState extends State<LiveRideTrackingScreen>
             ),
             Positioned(
               right: 18,
+              bottom: bottomSheetHeight + 70,
+              child: Tooltip(
+                message: 'Emergency SOS',
+                child: Semantics(
+                  button: true,
+                  label: 'Emergency SOS',
+                  child: Material(
+                    color: const Color(0xFFB91C1C),
+                    shape: const CircleBorder(),
+                    elevation: 4,
+                    child: InkWell(
+                      customBorder: const CircleBorder(),
+                      onTap: _confirmPassengerSos,
+                      child: const SizedBox(
+                        width: 48,
+                        height: 48,
+                        child: Icon(
+                          Icons.sos_rounded,
+                          color: Colors.white,
+                          size: 24,
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            ),
+            Positioned(
+              right: 18,
               bottom: bottomSheetHeight + 14,
               child: _buildFloatingMapCircleButton(
                 icon: Icons.my_location_rounded,
@@ -1915,7 +2014,7 @@ class _LiveRideTrackingScreenState extends State<LiveRideTrackingScreen>
                         ),
                         const SizedBox(height: 16),
                         const Text(
-                          'A rider has accepted your ride!',
+                          'A driver has accepted your ride!',
                           textAlign: TextAlign.center,
                           style: TextStyle(
                             color: AppTheme.primarySlate,
@@ -3486,7 +3585,7 @@ class _LiveRideTrackingScreenState extends State<LiveRideTrackingScreen>
                   child: Container(
                     key: const Key('passenger_chat_unread_badge'),
                     padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 2),
-                    constraints: const BoxConstraints(minWidth: 44, minHeight: 44),
+                    constraints: const BoxConstraints(minWidth: 18, minHeight: 18),
                     decoration: BoxDecoration(
                       color: AppTheme.cancelRed,
                       shape: BoxShape.circle,
@@ -4182,30 +4281,7 @@ class _DriverChatScreenState extends State<_DriverChatScreen> {
   @override
   void initState() {
     super.initState();
-    _messages = [
-      {
-        'isMe': false,
-        'text': 'Naimbag nga aldaw, ${widget.passengerName}!',
-        'time': '09:41',
-      },
-      {
-        'isMe': false,
-        'text':
-            "I'm ${widget.driverData['name']}. I'm on my way to your location (${widget.pickupName}). Please wait...",
-        'time': '09:41',
-      },
-      {
-        'isMe': true,
-        'text':
-            'Hello Manong, ok I will be waiting for you at ${widget.pickupName}. You can contact me as soon as you arrive.',
-        'time': '09:41',
-      },
-      {
-        'isMe': false,
-        'text': "Great! I'll be there in less than 2 minutes.",
-        'time': '09:42',
-      },
-    ];
+    _messages = [];
     for (final existing in SupabaseService.tripChatNotifier.value) {
       final incomingRideId = (existing['ride_id'] ?? '').toString();
       if (incomingRideId.isNotEmpty &&
@@ -4553,7 +4629,11 @@ class _CancelRideReasonScreenState extends State<_CancelRideReasonScreen> {
                 height: 54,
                 child: ElevatedButton(
                   onPressed: _confirmCancel,
-                  child: const Text('Confirm'),
+                  style: ElevatedButton.styleFrom(
+                    backgroundColor: AppTheme.cancelRed,
+                    foregroundColor: Colors.white,
+                  ),
+                  child: const Text('Confirm Cancel'),
                 ),
               ),
             ),

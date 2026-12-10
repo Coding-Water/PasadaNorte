@@ -59,7 +59,7 @@ void main() {
 
     // Verify Account screen rendered
     expect(find.text('Saved Addresses'), findsOneWidget);
-    expect(find.text('Payment Methods'), findsOneWidget);
+    expect(find.text('Payment: Cash Only (Direct to Driver)'), findsOneWidget);
     expect(find.text('Account & Security'), findsOneWidget);
     expect(find.text('Help & Support'), findsOneWidget);
     expect(find.text('Logout'), findsOneWidget);
@@ -117,21 +117,12 @@ void main() {
 
     expect(find.byType(ShareReceiptSheet), findsOneWidget);
     expect(find.text('Share Receipt'), findsWidgets);
-    expect(find.text('Recent people'), findsOneWidget);
-    expect(find.text('Social media'), findsOneWidget);
-    expect(find.text('Charlotte\nHanlin'), findsOneWidget);
-    expect(find.text('Kristin\nWatson'), findsOneWidget);
-    expect(find.text('Clinton\nMcClure'), findsOneWidget);
-    expect(find.text('Maryland\nWinkles'), findsOneWidget);
-    expect(find.text('Alex\nHern'), findsOneWidget);
-    expect(find.text('WhatsApp'), findsWidgets);
-    expect(find.text('Facebook'), findsWidgets);
-    expect(find.text('Instagram'), findsOneWidget);
-    expect(find.text('Telegram'), findsOneWidget);
-    expect(find.text('X (Twitter)'), findsOneWidget);
+    expect(find.text('Share Official Receipt'), findsOneWidget);
+    expect(find.text('Copy Text'), findsOneWidget);
+    expect(find.text('Charlotte\nHanlin'), findsNothing);
 
-    // Tap WhatsApp to test native share trigger
-    await tester.tap(find.text('WhatsApp').first);
+    // Tap Share Receipt inside the sheet to trigger native share and dismiss
+    await tester.tap(find.text('Share Receipt').last);
     await tester.pumpAndSettle();
 
     // Verify sheet dismissed
@@ -262,7 +253,14 @@ void main() {
     expect(find.byType(SchedulePasaDeliverSheet), findsOneWidget);
     expect(find.text('Schedule PasaDeliver'), findsOneWidget);
 
-    // Submit schedule form
+    // Fill required fields and submit schedule form
+    final fields = find.byType(TextFormField);
+    await tester.enterText(fields.at(0), 'Laoag Public Market');
+    await tester.enterText(fields.at(1), 'Brgy. 17, Laoag City');
+    await tester.enterText(fields.at(2), 'Documents');
+    await tester.enterText(fields.at(3), 'Ana Reyes');
+    await tester.pumpAndSettle();
+
     await tester.tap(find.text('Confirm & Schedule PasaDeliver'));
     await tester.pumpAndSettle();
 

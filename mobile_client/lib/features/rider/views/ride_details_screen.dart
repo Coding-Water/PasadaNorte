@@ -24,7 +24,10 @@ class _RideDetailsScreenState extends State<RideDetailsScreen> {
 
   void _copyToClipboard(String label, String value) {
     Clipboard.setData(ClipboardData(text: value));
-      }
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(content: Text('$label copied.')),
+    );
+  }
 
   Future<void> _handleCancelRide() async {
     final confirmed = await showDialog<bool>(
@@ -44,7 +47,7 @@ class _RideDetailsScreenState extends State<RideDetailsScreen> {
           ElevatedButton(
             onPressed: () => Navigator.pop(ctx, true),
             style: ElevatedButton.styleFrom(
-              backgroundColor: const Color(0xFFEF4444),
+              backgroundColor: AppTheme.cancelRed,
             ),
             child: const Text('Cancel Ride'),
           ),
@@ -352,7 +355,7 @@ class _RideDetailsScreenState extends State<RideDetailsScreen> {
                       radius: 22,
                       backgroundColor: const Color(0xFFDCFCE7),
                       child: Text(
-                        _trip.driverName.substring(0, 1),
+                        _trip.driverName.isNotEmpty ? _trip.driverName.substring(0, 1) : 'D',
                         style: const TextStyle(
                           fontSize: 16,
                           fontWeight: FontWeight.w800,
@@ -396,21 +399,6 @@ class _RideDetailsScreenState extends State<RideDetailsScreen> {
                             ),
                           ),
                         ],
-                      ),
-                    ),
-                    Container(
-                      width: 40,
-                      height: 40,
-                      decoration: const BoxDecoration(
-                        color: Color(0xFFF1F5F9),
-                        shape: BoxShape.circle,
-                      ),
-                      child: IconButton(
-                        icon: const Icon(Icons.chat_bubble_outline_rounded, size: 18),
-                        color: AppTheme.primarySlate,
-                        tooltip: 'Message Driver',
-                        onPressed: () {
-                                                  },
                       ),
                     ),
                   ],
@@ -678,12 +666,13 @@ class _RideDetailsScreenState extends State<RideDetailsScreen> {
               ),
               if (onCopy != null) ...[
                 const SizedBox(width: 6),
-                GestureDetector(
-                  onTap: onCopy,
-                  child: Icon(
+                IconButton(
+                  onPressed: onCopy,
+                  tooltip: 'Copy $label',
+                  icon: const Icon(
                     Icons.copy_rounded,
-                    size: 15,
-                    color: Colors.grey.shade500,
+                    size: 18,
+                    color: AppTheme.textMuted,
                   ),
                 ),
               ],

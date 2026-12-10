@@ -1813,7 +1813,13 @@ class _WebAdminDashboardState extends State<WebAdminDashboard> {
                           color: const Color(0xFFDC2626).withValues(alpha: 0.12),
                           border: Border.all(color: const Color(0xFFDC2626), width: 2),
                         ),
-                        child: const Center(child: Text('🛺', style: TextStyle(fontSize: 24))),
+                        child: const Center(
+                          child: Icon(
+                            Icons.electric_rickshaw_rounded,
+                            size: 24,
+                            color: WebTheme.brandEmerald,
+                          ),
+                        ),
                       ),
                       const SizedBox(width: 14),
                       Expanded(
@@ -2041,7 +2047,8 @@ class _WebAdminDashboardState extends State<WebAdminDashboard> {
           .from('driver_applications')
           .select()
           .order('created_at', ascending: false)
-          .limit(100);
+          .limit(500);
+      if (!mounted) return;
       setState(() {
         _driverApplications
           ..clear()
@@ -2874,7 +2881,15 @@ class _WebAdminDashboardState extends State<WebAdminDashboard> {
                                             ),
                                             const SizedBox(width: 8),
                                             Text(
-                                              'SOS: ${(_sosAlerts.firstWhere((a) => a['status'] == 'ACTIVE_DISPATCHED', orElse: () => <String, dynamic>{})['driver_name'] ?? 'Driver')} (#0042)',
+                                              () {
+                                                final active = _sosAlerts.firstWhere(
+                                                  (a) => a['status'] == 'ACTIVE_DISPATCHED',
+                                                  orElse: () => <String, dynamic>{},
+                                                );
+                                                final name = (active['driver_name'] ?? 'Driver').toString();
+                                                final unit = (active['body_number'] ?? '').toString().trim();
+                                                return unit.isNotEmpty ? 'SOS: $name ($unit)' : 'SOS: $name';
+                                              }(),
                                               style: const TextStyle(
                                                 color: WebTheme.dangerText,
                                                 fontWeight: FontWeight.w800,
@@ -3314,6 +3329,20 @@ class _WebAdminDashboardState extends State<WebAdminDashboard> {
                     padding: const EdgeInsets.symmetric(vertical: 10),
                     shape: RoundedRectangleBorder(
                       borderRadius: BorderRadius.circular(10),
+                    ),
+                  ),
+                )
+              else
+                Center(
+                  child: IconButton(
+                    tooltip: 'Log Out',
+                    onPressed: () async {
+                      await Supabase.instance.client.auth.signOut();
+                    },
+                    icon: const Icon(
+                      Icons.logout_rounded,
+                      size: 18,
+                      color: WebTheme.dangerText,
                     ),
                   ),
                 ),

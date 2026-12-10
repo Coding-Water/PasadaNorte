@@ -21,24 +21,24 @@ void main() {
 
   group('TodaQueueService Dynamic FIFO Queue Logic', () {
     test('Initial state: Eduardo is Rank #1 in term_01', () {
-      final rank = TodaQueueService.getCurrentDriverRank('term_01', driverName: 'Eduardo');
+      final rank = TodaQueueService.getCurrentDriverRank('term_01', driverName: 'Eduardo "Manong Eddie" Castro');
       expect(rank, 1);
-      expect(TodaQueueService.isDriverQueued('term_01', driverName: 'Eduardo'), isTrue);
+      expect(TodaQueueService.isDriverQueued('term_01', driverName: 'Eduardo "Manong Eddie" Castro'), isTrue);
 
-      final queue = TodaQueueService.getTerminalQueue('term_01', driverName: 'Eduardo');
+      final queue = TodaQueueService.getTerminalQueue('term_01', driverName: 'Eduardo "Manong Eddie" Castro');
       expect(queue.length, 5);
-      expect(queue.first.driverName, contains('Eduardo'));
+      expect(queue.first.driverName, contains('Eduardo "Manong Eddie" Castro'));
       expect(queue.first.isCurrentDriver, isTrue);
     });
 
     test('Trip Acceptance: Dequeueing driver removes them and shifts line forward', () {
-      TodaQueueService.dequeueDriverForTrip('term_01', 'Eduardo');
+      TodaQueueService.dequeueDriverForTrip('term_01', 'Eduardo "Manong Eddie" Castro');
 
-      final rank = TodaQueueService.getCurrentDriverRank('term_01', driverName: 'Eduardo');
+      final rank = TodaQueueService.getCurrentDriverRank('term_01', driverName: 'Eduardo "Manong Eddie" Castro');
       expect(rank, 0);
-      expect(TodaQueueService.isDriverQueued('term_01', driverName: 'Eduardo'), isFalse);
+      expect(TodaQueueService.isDriverQueued('term_01', driverName: 'Eduardo "Manong Eddie" Castro'), isFalse);
 
-      final queue = TodaQueueService.getTerminalQueue('term_01', driverName: 'Eduardo');
+      final queue = TodaQueueService.getTerminalQueue('term_01', driverName: 'Eduardo "Manong Eddie" Castro');
       expect(queue.length, 4);
       expect(queue[0].rank, 1);
       expect(queue[0].driverName, 'Arturo Domingo');
@@ -48,7 +48,7 @@ void main() {
     });
 
     test('Trip Return: Enqueueing driver joins at tail of FIFO queue (no line cutting)', () {
-      TodaQueueService.dequeueDriverForTrip('term_01', 'Eduardo');
+      TodaQueueService.dequeueDriverForTrip('term_01', 'Eduardo "Manong Eddie" Castro');
       expect(TodaQueueService.getTerminalQueue('term_01').length, 4);
 
       final assignedRank = TodaQueueService.enqueueDriverAtTail(
@@ -59,7 +59,7 @@ void main() {
 
       expect(assignedRank, 5);
 
-      final queue = TodaQueueService.getTerminalQueue('term_01', driverName: 'Eduardo');
+      final queue = TodaQueueService.getTerminalQueue('term_01', driverName: 'Eduardo "Manong Eddie" Castro');
       expect(queue.length, 5);
       expect(queue.last.rank, 5);
       expect(queue.last.bodyNumber, '#0042');

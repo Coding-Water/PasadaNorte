@@ -35,6 +35,13 @@ class OtpVerificationScreen extends StatefulWidget {
     final roleStr = (existingUser['role'] as String?) ?? 'rider';
 
     if (roleStr == 'toda_admin' || roleStr == 'minc_admin') {
+      if (context.mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text('Admin accounts sign in via the PasadaNorte Web Portal.'),
+          ),
+        );
+      }
       return;
     }
 
@@ -43,7 +50,8 @@ class OtpVerificationScreen extends StatefulWidget {
           await SupabaseService.getDriverApplicationByPhone(fullPhoneNumber);
       if (!context.mounted) return;
       final appStatus = (appRow?['application_status'] ?? '').toString();
-      final isPendingReview = appRow != null && appStatus != 'approved';
+      // Fail closed: require an explicitly approved driver application before duty access
+      final isPendingReview = appRow == null || appStatus != 'approved';
       DriverStatsService.isFranchiseActive = !isPendingReview;
       final plate = (appRow?['plate_or_mv_file'] ?? '').toString().trim();
       final toda = (appRow?['toda_code'] ?? '').toString().trim();
@@ -74,16 +82,10 @@ class OtpVerificationScreen extends StatefulWidget {
 
     final idTypeStr =
         (existingUser['id_type'] as String?) ?? 'National ID (PhilID)';
-    PassengerCategory lockedCat = PassengerCategory.regular;
-    if (idTypeStr.toUpperCase().contains('STUDENT')) {
-      lockedCat = PassengerCategory.student;
-    } else if (idTypeStr.toUpperCase().contains('SENIOR') ||
-        idTypeStr.toUpperCase().contains('PWD')) {
-      lockedCat = PassengerCategory.senior;
-    }
+    final lockedCat = parsePassengerCategoryFromIdType(idTypeStr);
 
     final riderStatus =
-        (existingUser['verification_status'] as String?) ?? 'approved';
+        (existingUser['verification_status'] as String?) ?? 'pending';
     final isRiderPending = riderStatus != 'approved';
 
     await SessionCacheService.saveRiderSession(
@@ -318,6 +320,7 @@ class _OtpVerificationScreenState extends State<OtpVerificationScreen> {
         backgroundColor: Colors.white,
         elevation: 0,
         leading: IconButton(
+          tooltip: 'Back',
           icon: const Icon(Icons.arrow_back_rounded, color: AppTheme.primarySlate),
           onPressed: () => Navigator.pop(context),
         ),
@@ -379,11 +382,26 @@ class _OtpVerificationScreenState extends State<OtpVerificationScreen> {
                                 ),
                                 inputFormatters: [
                                   FilteringTextInputFormatter.digitsOnly,
-                                  LengthLimitingTextInputFormatter(1),
+                                  LengthLimitingTextInputFormatter(index == 0 ? 6 : 1),
                                 ],
                                 onChanged: (value) {
                                   if (_errorText != null) {
                                     setState(() => _errorText = null);
+                                  }
+                                  // Support pasting a full 6-digit SMS OTP into box 0
+                                  if (value.length > 1) {
+                                    final digits = value.replaceAll(RegExp(r'\D'), '');
+                                    for (var i = 0; i < 6; i++) {
+                                      _controllers[i].text =
+                                          i < digits.length ? digits[i] : '';
+                                    }
+                                    final targetFocus = math.min(digits.length, 5);
+                                    _focusNodes[targetFocus].requestFocus();
+                                    setState(() {});
+                                    if (_otpCode.length == 6 && !_isLoading) {
+                                      _verifyOtp();
+                                    }
+                                    return;
                                   }
                                   if (value.isNotEmpty && index < 5) {
                                     _focusNodes[index + 1].requestFocus();

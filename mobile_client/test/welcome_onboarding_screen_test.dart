@@ -74,11 +74,11 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(
-      find.text('Secure Payments &\nTransparent Ordinance Fares'),
+      find.text('Transparent Ordinance Fares &\nDirect Cash Settlement'),
       findsOneWidget,
     );
     expect(
-      find.textContaining('Say hello to convenience payments'),
+      find.textContaining('Laoag City Ordinance 2023-005 fare upfront'),
       findsOneWidget,
     );
 

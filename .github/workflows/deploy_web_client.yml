@@ -31,10 +31,12 @@ jobs:
           channel: 'stable'
           cache: false
 
-      - name: Install dependencies & build web release
+      - name: Install dependencies, verify, and build web release
         working-directory: web_client
         run: |
           flutter pub get
+          flutter analyze
+          flutter test
           flutter build web --release --base-href /PasadaNorte/
 
       - name: Setup Pages

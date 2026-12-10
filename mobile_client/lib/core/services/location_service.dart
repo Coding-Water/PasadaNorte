@@ -112,13 +112,6 @@ class LocationService {
         lng <= serviceMaxLng;
   }
 
-  static bool isWithinLaoagMetro(double lat, double lng) {
-    return lat >= 18.1300 &&
-        lat <= 18.2500 &&
-        lng >= 120.5000 &&
-        lng <= 120.6600;
-  }
-
   // Viewbox for Ilocos Norte service area (left, top, right, bottom)
   // viewbox=lon_min,lat_max,lon_max,lat_min
   static const String _ilocosNorteViewbox =
@@ -409,8 +402,19 @@ class LocationService {
   static double? _lastPingLat;
   static double? _lastPingLng;
 
+  static int _consecutiveVelocityRejections = 0;
+
+  static void resetVelocitySanityForTesting() {
+    _lastPingTime = null;
+    _lastPingLat = null;
+    _lastPingLng = null;
+    _consecutiveVelocityRejections = 0;
+  }
+
   /// Validates whether a new GPS telemetry ping is physically plausible.
-  /// Rejects teleportation jumps and corrupt GPS sensor spikes (> 80 km/h).
+  /// Rejects teleportation jumps and corrupt GPS sensor spikes (> 80 km/h),
+  /// while automatically re-anchoring if a stale initial fix causes 3 consecutive
+  /// rejections or > 20s has elapsed so GPS never locks out permanently.
   static bool validateGpsVelocitySanity({
     required double newLat,
     required double newLng,
@@ -422,6 +426,7 @@ class LocationService {
       _lastPingTime = now;
       _lastPingLat = newLat;
       _lastPingLng = newLng;
+      _consecutiveVelocityRejections = 0;
       return true; // First fix accepted
     }
 
@@ -435,6 +440,15 @@ class LocationService {
 
     // If speed exceeds 80 km/h (e.g. erratic satellite drift or mock GPS jump), flag anomaly
     if (velocityKmh > maxTricycleSpeedKmh) {
+      _consecutiveVelocityRejections++;
+      // Recover from a stale initial GPS lock after 3 steady fixes or >20s gap
+      if (_consecutiveVelocityRejections >= 3 || elapsedSeconds > 20.0) {
+        _lastPingTime = now;
+        _lastPingLat = newLat;
+        _lastPingLng = newLng;
+        _consecutiveVelocityRejections = 0;
+        return true;
+      }
       return false; // Anomalous jump detected!
     }
 
@@ -442,6 +456,7 @@ class LocationService {
     _lastPingTime = now;
     _lastPingLat = newLat;
     _lastPingLng = newLng;
+    _consecutiveVelocityRejections = 0;
     return true;
   }
 
@@ -533,11 +548,6 @@ class LocationService {
   static List<LocationPoint> _cachedSupabaseLandmarks = const [];
   static DateTime? _supabaseLandmarksFetchedAt;
 
-  static void invalidateLandmarkCache() {
-    _cachedSupabaseLandmarks = const [];
-    _supabaseLandmarksFetchedAt = null;
-  }
-
   static bool _isGenericAreaName(String label) {
     final norm = label.toLowerCase().trim();
     return norm.isEmpty ||
@@ -606,10 +616,10 @@ class LocationService {
     try {
       final terminals = await sb
           .from('toda_terminals')
-          .select('terminal_name, toda_code, latitude, longitude')
+          .select('name, toda_code, latitude, longitude')
           .timeout(const Duration(seconds: 3));
       for (final t in terminals) {
-        final name = (t['terminal_name'] as String?)?.trim() ?? '';
+        final name = (t['name'] as String?)?.trim() ?? '';
         final code = (t['toda_code'] as String?)?.trim() ?? 'TODA';
         final lat = (t['latitude'] as num?)?.toDouble();
         final lng = (t['longitude'] as num?)?.toDouble();
@@ -1465,18 +1475,6 @@ class LocationService {
     }
 
     return minDistanceMeters;
-  }
-
-  /// Checks if the vehicle has deviated from the assigned road polyline
-  /// (e.g. for traffic, road construction, flooding along river bridge).
-  static bool isOffRoute(
-    LatLng currentPos,
-    List<LatLng> polyline, {
-    double thresholdMeters = 38.0,
-  }) {
-    if (polyline.isEmpty) return false;
-    final dist = distanceToPolylineMeters(currentPos, polyline);
-    return dist > thresholdMeters;
   }
 
   // ===========================================================================

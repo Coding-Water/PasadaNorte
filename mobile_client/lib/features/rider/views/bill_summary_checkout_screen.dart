@@ -34,8 +34,11 @@ class BillSummaryCheckoutScreen extends StatefulWidget {
 
 class _BillSummaryCheckoutScreenState extends State<BillSummaryCheckoutScreen> {
   static const String _selectedPaymentMethod = 'Cash (Pay Driver Directly)';
+  bool _isDispatching = false;
 
   void _confirmAndDispatch() {
+    if (_isDispatching) return;
+    setState(() => _isDispatching = true);
     final landmark = widget.pickupLandmarkNote.trim();
     final effectivePickup = landmark.isEmpty
         ? widget.pickupPoint
@@ -68,7 +71,7 @@ class _BillSummaryCheckoutScreenState extends State<BillSummaryCheckoutScreen> {
 
     return Scaffold(
       appBar: AppBar(
-        title: Text(isDelivery ? 'Pa-Deliver Bill Summary' : 'Ride Bill Summary'),
+        title: Text(isDelivery ? 'PasaDeliver Bill Summary' : 'Ride Bill Summary'),
       ),
       body: SafeArea(
         child: SingleChildScrollView(
@@ -98,11 +101,11 @@ class _BillSummaryCheckoutScreenState extends State<BillSummaryCheckoutScreen> {
                             borderRadius: BorderRadius.circular(8),
                           ),
                           child: Text(
-                            isDelivery ? 'PA-DELIVER (PADALA / PABILI)' : 'STANDARD RIDE BOOKING',
+                            isDelivery ? 'PASADELIVER (PADALA / PABILI)' : 'STANDARD RIDE BOOKING',
                             style: TextStyle(
-                              fontSize: 11,
+                              fontSize: 12,
                               fontWeight: FontWeight.w800,
-                              color: isDelivery ? const Color(0xFFD97706) : AppTheme.accentEmeraldDark,
+                              color: isDelivery ? const Color(0xFF92400E) : AppTheme.accentEmeraldDark,
                             ),
                           ),
                         ),
@@ -175,7 +178,7 @@ class _BillSummaryCheckoutScreenState extends State<BillSummaryCheckoutScreen> {
                       ),
                       Row(
                         children: [
-                          const Icon(Icons.inventory_2_outlined, color: Color(0xFFD97706), size: 18),
+                          const Icon(Icons.inventory_2_outlined, color: Color(0xFFB45309), size: 18),
                           const SizedBox(width: 10),
                           Expanded(
                             child: Text(
@@ -242,9 +245,9 @@ class _BillSummaryCheckoutScreenState extends State<BillSummaryCheckoutScreen> {
                       if (isDelivery) ...[
                         const SizedBox(height: 8),
                         _buildBillRow(
-                          'Pa-Deliver Handling Multiplier',
+                          'PasaDeliver Handling Multiplier',
                           '1.25x (Errand / Parcel Service)',
-                          valueColor: const Color(0xFFD97706),
+                          valueColor: const Color(0xFFB45309),
                         ),
                       ],
                       const Padding(
@@ -310,11 +313,11 @@ class _BillSummaryCheckoutScreenState extends State<BillSummaryCheckoutScreen> {
                       ),
                     ),
                     const SizedBox(width: 12),
-                    Expanded(
+                    const Expanded(
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                          const Text(
+                          Text(
                             'Payment: Cash',
                             style: TextStyle(
                               fontWeight: FontWeight.w800,
@@ -325,8 +328,8 @@ class _BillSummaryCheckoutScreenState extends State<BillSummaryCheckoutScreen> {
                           Text(
                             'Pay exact fare directly to your driver upon arrival',
                             style: TextStyle(
-                              fontSize: 11.5,
-                              color: Colors.grey.shade700,
+                              fontSize: 12,
+                              color: AppTheme.textSubtle,
                             ),
                           ),
                         ],
@@ -344,14 +347,25 @@ class _BillSummaryCheckoutScreenState extends State<BillSummaryCheckoutScreen> {
               const SizedBox(height: 18),
 
               ElevatedButton.icon(
-                onPressed: _confirmAndDispatch,
+                onPressed: _isDispatching ? null : _confirmAndDispatch,
                 style: ElevatedButton.styleFrom(
-                  backgroundColor: isDelivery ? const Color(0xFFD97706) : AppTheme.accentEmerald,
+                  backgroundColor: isDelivery ? const Color(0xFFB45309) : AppTheme.accentEmerald,
                 ),
-                icon: Icon(isDelivery ? Icons.local_shipping_rounded : Icons.electric_rickshaw_rounded),
+                icon: _isDispatching
+                    ? const SizedBox(
+                        width: 18,
+                        height: 18,
+                        child: CircularProgressIndicator(
+                          strokeWidth: 2,
+                          color: Colors.white,
+                        ),
+                      )
+                    : Icon(isDelivery
+                        ? Icons.local_shipping_rounded
+                        : Icons.electric_rickshaw_rounded),
                 label: Text(
                   isDelivery
-                      ? 'Confirm Pa-Deliver • ₱${fb.finalFare.toStringAsFixed(2)}'
+                      ? 'Confirm PasaDeliver • ₱${fb.finalFare.toStringAsFixed(2)}'
                       : 'Confirm & Dispatch Ride • ₱${fb.finalFare.toStringAsFixed(2)}',
                 ),
               ),

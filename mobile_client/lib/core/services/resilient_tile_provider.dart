@@ -66,7 +66,7 @@ class ResilientCachedTileProvider extends TileProvider {
     final old = _httpClient;
     _httpClient = _buildHttpClient();
     try {
-      old.close(force: true);
+      old.close(force: false);
     } catch (_) {}
   }
 

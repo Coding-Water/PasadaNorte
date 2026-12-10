@@ -215,7 +215,7 @@ class _PassengerServiceHubScreenState extends State<PassengerServiceHubScreen> {
                   borderRadius: BorderRadius.circular(24),
                   boxShadow: [
                     BoxShadow(
-                      color: const Color(0xFF00C466).withValues(alpha: 0.25),
+                      color: AppTheme.accentEmerald.withValues(alpha: 0.25),
                       blurRadius: 18,
                       offset: const Offset(0, 8),
                     ),
@@ -297,7 +297,7 @@ class _PassengerServiceHubScreenState extends State<PassengerServiceHubScreen> {
                                 child: const Text(
                                   'Book',
                                   style: TextStyle(
-                                    fontSize: 11.5,
+                                    fontSize: 12,
                                     fontWeight: FontWeight.w800,
                                     color: AppTheme.accentEmerald,
                                   ),
@@ -358,7 +358,7 @@ class _PassengerServiceHubScreenState extends State<PassengerServiceHubScreen> {
                     'Send or receive documents, food, or public market packages with verified TODA dispatch and live GPS tracking.',
                 icon: Icons.local_shipping_rounded,
                 imageAsset: 'assets/images/pasadeliver_icon.jpg',
-                accentColor: const Color(0xFFD97706),
+                accentColor: const Color(0xFF92400E),
                 bgColor: const Color(0xFFFEF3C7),
                 onTap: () {
                   Navigator.push(
@@ -393,24 +393,27 @@ class _PassengerServiceHubScreenState extends State<PassengerServiceHubScreen> {
     required Color bgColor,
     required VoidCallback onTap,
   }) {
-    return InkWell(
+    return Material(
+      color: Colors.white,
       borderRadius: BorderRadius.circular(22),
-      onTap: onTap,
-      child: Container(
-        padding: const EdgeInsets.all(18),
-        decoration: BoxDecoration(
-          color: Colors.white,
-          borderRadius: BorderRadius.circular(22),
-          border: Border.all(color: const Color(0xFFF1F5F9)),
-          boxShadow: [
-            BoxShadow(
-              color: Colors.black.withValues(alpha: 0.03),
-              blurRadius: 12,
-              offset: const Offset(0, 4),
-            ),
-          ],
-        ),
-        child: Column(
+      child: InkWell(
+        borderRadius: BorderRadius.circular(22),
+        onTap: onTap,
+        child: Ink(
+          padding: const EdgeInsets.all(18),
+          decoration: BoxDecoration(
+            color: Colors.white,
+            borderRadius: BorderRadius.circular(22),
+            border: Border.all(color: const Color(0xFFE2E8F0)),
+            boxShadow: [
+              BoxShadow(
+                color: Colors.black.withValues(alpha: 0.03),
+                blurRadius: 12,
+                offset: const Offset(0, 4),
+              ),
+            ],
+          ),
+          child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Row(
@@ -479,6 +482,7 @@ class _PassengerServiceHubScreenState extends State<PassengerServiceHubScreen> {
               ),
             ),
           ],
+        ),
         ),
       ),
     );

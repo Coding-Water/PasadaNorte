@@ -129,6 +129,24 @@ class _PhoneInputScreenState extends State<PhoneInputScreen> {
     if (existingUser != null) {
       final roleStr = (existingUser['role'] as String?) ?? 'rider';
       if (roleStr == 'toda_admin' || roleStr == 'minc_admin') {
+        if (mounted) {
+          await showDialog<void>(
+            context: context,
+            builder: (ctx) => AlertDialog(
+              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+              title: const Text('Web Admin Account'),
+              content: const Text(
+                'MINC and TODA administrator accounts sign in through the PasadaNorte Web Admin Portal.',
+              ),
+              actions: [
+                TextButton(
+                  onPressed: () => Navigator.pop(ctx),
+                  child: const Text('OK'),
+                ),
+              ],
+            ),
+          );
+        }
         return;
       }
 
@@ -239,24 +257,23 @@ class _PhoneInputScreenState extends State<PhoneInputScreen> {
                   child: Row(
                     children: [
                       Expanded(
-                        child: GestureDetector(
-                          onTap: () => setState(() => _isRegisterMode = false),
-                          child: AnimatedContainer(
-                            duration: const Duration(milliseconds: 200),
-                            padding: const EdgeInsets.symmetric(vertical: 12),
-                            decoration: BoxDecoration(
-                              color: !_isRegisterMode ? Colors.white : Colors.transparent,
-                              borderRadius: BorderRadius.circular(12),
-                              boxShadow: !_isRegisterMode
-                                  ? [const BoxShadow(color: Colors.black12, blurRadius: 6, offset: Offset(0, 2))]
-                                  : [],
-                            ),
-                            child: Center(
+                        child: Material(
+                          color: !_isRegisterMode ? Colors.white : Colors.transparent,
+                          borderRadius: BorderRadius.circular(12),
+                          elevation: !_isRegisterMode ? 1 : 0,
+                          child: InkWell(
+                            borderRadius: BorderRadius.circular(12),
+                            onTap: () => setState(() => _isRegisterMode = false),
+                            child: Container(
+                              constraints: const BoxConstraints(minHeight: 48),
+                              alignment: Alignment.center,
                               child: Text(
                                 'Log In',
                                 style: TextStyle(
                                   fontWeight: FontWeight.w800,
-                                  color: !_isRegisterMode ? AppTheme.primarySlate : Colors.grey.shade600,
+                                  color: !_isRegisterMode
+                                      ? AppTheme.primarySlate
+                                      : AppTheme.textSubtle,
                                 ),
                               ),
                             ),
@@ -264,24 +281,23 @@ class _PhoneInputScreenState extends State<PhoneInputScreen> {
                         ),
                       ),
                       Expanded(
-                        child: GestureDetector(
-                          onTap: () => setState(() => _isRegisterMode = true),
-                          child: AnimatedContainer(
-                            duration: const Duration(milliseconds: 200),
-                            padding: const EdgeInsets.symmetric(vertical: 12),
-                            decoration: BoxDecoration(
-                              color: _isRegisterMode ? Colors.white : Colors.transparent,
-                              borderRadius: BorderRadius.circular(12),
-                              boxShadow: _isRegisterMode
-                                  ? [const BoxShadow(color: Colors.black12, blurRadius: 6, offset: Offset(0, 2))]
-                                  : [],
-                            ),
-                            child: Center(
+                        child: Material(
+                          color: _isRegisterMode ? Colors.white : Colors.transparent,
+                          borderRadius: BorderRadius.circular(12),
+                          elevation: _isRegisterMode ? 1 : 0,
+                          child: InkWell(
+                            borderRadius: BorderRadius.circular(12),
+                            onTap: () => setState(() => _isRegisterMode = true),
+                            child: Container(
+                              constraints: const BoxConstraints(minHeight: 48),
+                              alignment: Alignment.center,
                               child: Text(
                                 'Create Account',
                                 style: TextStyle(
                                   fontWeight: FontWeight.w800,
-                                  color: _isRegisterMode ? AppTheme.primarySlate : Colors.grey.shade600,
+                                  color: _isRegisterMode
+                                      ? AppTheme.primarySlate
+                                      : AppTheme.textSubtle,
                                 ),
                               ),
                             ),
@@ -328,7 +344,7 @@ class _PhoneInputScreenState extends State<PhoneInputScreen> {
                   ],
                   decoration: InputDecoration(
                     hintText: '917 123 4567',
-                    hintStyle: TextStyle(color: Colors.grey.shade400, fontWeight: FontWeight.w500),
+                    hintStyle: const TextStyle(color: AppTheme.textMuted, fontWeight: FontWeight.w500),
                     prefixIcon: Container(
                       margin: const EdgeInsets.only(left: 12, right: 10),
                       padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
@@ -339,7 +355,7 @@ class _PhoneInputScreenState extends State<PhoneInputScreen> {
                       child: const Row(
                         mainAxisSize: MainAxisSize.min,
                         children: [
-                          Text('🇵🇭', style: TextStyle(fontSize: 18)),
+                          Icon(Icons.phone_android_rounded, size: 18, color: AppTheme.accentEmerald),
                           SizedBox(width: 6),
                           Text(
                             '+63',

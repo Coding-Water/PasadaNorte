@@ -29,10 +29,10 @@ class _DriverVoiceCallScreenState extends State<DriverVoiceCallScreen> {
   bool _micMuted = false;
 
   bool _matchesRide(Map<String, dynamic> payload) {
-    final incoming = (payload['ride_id'] ?? '').toString();
-    return incoming.isEmpty ||
-        widget.rideId == null ||
-        incoming == widget.rideId;
+    final incoming = (payload['ride_id'] ?? '').toString().trim();
+    final target = (widget.rideId ?? '').trim();
+    if (target.isEmpty) return incoming.isEmpty;
+    return incoming == target;
   }
 
   @override
@@ -103,12 +103,12 @@ class _DriverVoiceCallScreenState extends State<DriverVoiceCallScreen> {
         decoration: const BoxDecoration(
           gradient: LinearGradient(
             colors: [
-              Color(0xFF38EF7D),
-              Color(0xFF11998E),
-              Color(0xFF1E3C72),
+              Color(0xFF065F46),
+              Color(0xFF0F2922),
+              Color(0xFF0F172A),
             ],
-            begin: Alignment.topRight,
-            end: Alignment.bottomLeft,
+            begin: Alignment.topCenter,
+            end: Alignment.bottomCenter,
           ),
         ),
         child: SafeArea(
@@ -120,11 +120,12 @@ class _DriverVoiceCallScreenState extends State<DriverVoiceCallScreen> {
                 child: Padding(
                   padding: const EdgeInsets.all(12.0),
                   child: IconButton(
+                    tooltip: 'End call and go back',
                     onPressed: () {
                       SupabaseService.sendTripCallSignal(
                         callerRole: 'passenger',
                         callerName: 'Passenger',
-                        callerPhone: '+63 917 849 2038',
+                        callerPhone: SupabaseService.activeSessionPhone ?? '',
                         state: widget.isIncoming && !_isConnected
                             ? 'declined'
                             : 'ended',
@@ -146,7 +147,7 @@ class _DriverVoiceCallScreenState extends State<DriverVoiceCallScreen> {
                     height: 146,
                     decoration: BoxDecoration(
                       shape: BoxShape.circle,
-                      color: const Color(0xFF818CF8),
+                      color: AppTheme.accentEmerald,
                       border: Border.all(color: Colors.white, width: 3),
                     ),
                     child: const Icon(
@@ -210,7 +211,7 @@ class _DriverVoiceCallScreenState extends State<DriverVoiceCallScreen> {
                                 SupabaseService.sendTripCallSignal(
                                   callerRole: 'passenger',
                                   callerName: 'Passenger',
-                                  callerPhone: '+63 917 849 2038',
+                                  callerPhone: SupabaseService.activeSessionPhone ?? '',
                                   state: 'declined',
                                   rideId: widget.rideId,
                                 );
@@ -241,21 +242,21 @@ class _DriverVoiceCallScreenState extends State<DriverVoiceCallScreen> {
                           const SizedBox(width: 16),
                           Expanded(
                             child: ElevatedButton.icon(
-                              onPressed: () {
+                              onPressed: () async {
                                 setState(() => _isConnected = true);
-                                unawaited(
-                                  WebRtcVoiceCallService.instance.prepareAsCallee(
-                                    localRole: 'passenger',
-                                    localName: 'Passenger',
-                                    localPhone: '',
-                                    rideId: widget.rideId,
-                                    speakerOn: _speakerOn,
-                                  ),
+                                // Wait for callee signaling subscription BEFORE notifying caller to send offer
+                                await WebRtcVoiceCallService.instance.prepareAsCallee(
+                                  localRole: 'passenger',
+                                  localName: 'Passenger',
+                                  localPhone: SupabaseService.activeSessionPhone ?? '',
+                                  rideId: widget.rideId,
+                                  speakerOn: _speakerOn,
                                 );
-                                SupabaseService.sendTripCallSignal(
+                                if (!mounted) return;
+                                await SupabaseService.sendTripCallSignal(
                                   callerRole: 'passenger',
                                   callerName: 'Passenger',
-                                  callerPhone: '',
+                                  callerPhone: SupabaseService.activeSessionPhone ?? '',
                                   state: 'accepted',
                                   rideId: widget.rideId,
                                 );

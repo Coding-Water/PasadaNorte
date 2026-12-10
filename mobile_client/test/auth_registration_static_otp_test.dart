@@ -219,7 +219,7 @@ void main() {
 
       // Verify Driver Requirements Checklist screen appears before IdUploadScreen
       expect(find.byType(DriverRequirementsChecklistScreen), findsOneWidget);
-      expect(find.text('Back'), findsOneWidget);
+      expect(find.byTooltip('Back'), findsOneWidget);
       expect(find.text('I Have Complete Requirements'), findsOneWidget);
       await tester.tap(find.text('I Have Complete Requirements'));
       await tester.pumpAndSettle();

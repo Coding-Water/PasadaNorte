@@ -21,6 +21,7 @@ class TermsOfServiceScreen extends StatelessWidget {
         elevation: 0,
         centerTitle: false,
         leading: IconButton(
+          tooltip: 'Back',
           icon: const Icon(Icons.arrow_back_ios_new_rounded, color: AppTheme.primarySlate, size: 20),
           onPressed: () => Navigator.pop(context),
         ),
@@ -49,7 +50,7 @@ class TermsOfServiceScreen extends StatelessWidget {
                   ),
                   const SizedBox(height: 12),
                   const Text(
-                    'These Terms of Service ("Terms") govern your access to and use of the PasadaNorte mobile application ("App") and Laoag City tricycle ride-hailing, Digital Pila, and Pa-Deliver services ("Services") operated by PasadaNorte.',
+                    'These Terms of Service ("Terms") govern your access to and use of the PasadaNorte mobile application ("App") and Laoag City tricycle ride-hailing, Digital Pila, and PasaDeliver services ("Services") operated by PasadaNorte.',
                     style: TextStyle(
                       fontSize: 13.5,
                       color: Colors.black87,
@@ -80,7 +81,7 @@ class TermsOfServiceScreen extends StatelessWidget {
 
                   _buildSectionTitle('4. Fares & Settlements'),
                   const Text(
-                    'Fares are transparently calculated based on Laoag City Ordinance rates prior to booking confirmation. Payments may be settled in Cash or supported QR Ph e-wallets (GCash / Maya).',
+                    'Fares are transparently calculated based on Laoag City Ordinance 2023-005 rates prior to booking confirmation. Payments during the pilot are settled directly in Cash with your assigned driver.',
                     style: TextStyle(fontSize: 13.5, color: Colors.black87, height: 1.55),
                   ),
                 ],

@@ -168,13 +168,13 @@ void main() {
 
       // Passenger is waiting for driver to accept
       expect(find.text('Finding you a nearby driver...'), findsOneWidget);
-      expect(find.textContaining('A rider has accepted'), findsNothing);
+      expect(find.textContaining('A driver has accepted'), findsNothing);
 
       // Fast-forward past dispatch timer (3s) when driver accepts
       await tester.pump(const Duration(seconds: 4));
 
       // In the passenger screen, show that a rider has accepted
-      expect(find.textContaining('A rider has accepted'), findsWidgets);
+      expect(find.textContaining('A driver has accepted'), findsWidgets);
       expect(find.text('Driver is heading to your location...'), findsOneWidget);
     });
   });

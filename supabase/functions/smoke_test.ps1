@@ -7,7 +7,7 @@ foreach ($check in @(
   @{ Name="verify-otp-sms"; Body='{"phone_number":"+639000000000","code":"000000"}'; Expect=@(400) },
   @{ Name="send-sms-notice"; Body='{}'; Expect=@(401,403) },
   @{ Name="sms-gate-status"; Body='{}'; Expect=@(401,403) },
-  @{ Name="purge-expired-biometrics"; Body='{}'; Expect=@(200) }
+  @{ Name="purge-expired-biometrics"; Body='{}'; Expect=@(401) }
 )) {
   $code = 0
   try {

@@ -1,6 +1,13 @@
-import '../../../core/services/supabase_service.dart';
-
 enum PassengerCategory { regular, student, senior, pwd }
+
+/// Canonical parser for stored `users.id_type` strings (`[STUDENT] ...`, `[PWD] ...`, `[SENIOR] ...`).
+PassengerCategory parsePassengerCategoryFromIdType(String? idType) {
+  final upper = (idType ?? '').toUpperCase();
+  if (upper.contains('[STUDENT]')) return PassengerCategory.student;
+  if (upper.contains('[PWD]')) return PassengerCategory.pwd;
+  if (upper.contains('[SENIOR]')) return PassengerCategory.senior;
+  return PassengerCategory.regular;
+}
 
 enum TripType { standard, specialPakyaw, pabiliPadala }
 
@@ -73,6 +80,10 @@ class FareBreakdown {
   final TripType tripType;
   final bool isInterMunicipality;
 
+  /// Full pre-discount fare including any TripType multiplier (e.g. 1.25x PasaDeliver, 1.5x Pakyaw).
+  double get grossFare =>
+      double.parse((subtotal * tripTypeMultiplier).toStringAsFixed(2));
+
   FareBreakdown({
     required this.distanceKm,
     required this.baseDistanceKm,
@@ -125,9 +136,6 @@ class FareCalculatorService {
     }
     if (ordinanceLabel != null && ordinanceLabel.trim().isNotEmpty) {
       activeConfig.ordinanceLabel = ordinanceLabel.trim();
-    }
-    if (syncToCloud) {
-      SupabaseService.upsertFareConfig(activeConfig);
     }
   }
 

@@ -1,5 +1,4 @@
 import 'location_service.dart';
-import 'supabase_service.dart';
 
 enum QueueStatus {
   outsideTerminal,
@@ -98,20 +97,6 @@ class TodaQueueService {
     laoagTerminals
       ..clear()
       ..addAll(parsed);
-  }
-
-  static void updateAdminPilaRadius(
-    String terminalId,
-    double newRadiusMeters, {
-    bool syncToCloud = true,
-  }) {
-    final index = laoagTerminals.indexWhere((t) => t.id == terminalId);
-    if (index != -1) {
-      laoagTerminals[index].radiusMeters = newRadiusMeters;
-      if (syncToCloud) {
-        SupabaseService.updateTerminalRadius(terminalId, newRadiusMeters);
-      }
-    }
   }
 
   static const double speedCheckoutThresholdKmh = 10.0;
@@ -219,26 +204,67 @@ class TodaQueueService {
     'term_05': [],
   };
 
-  static List<PilaDriverUnit> getTerminalQueue(String terminalId, {String? driverName}) {
+  static bool _matchesDriverUnit(
+    PilaDriverUnit unit, {
+    String? driverName,
+    String? driverPhone,
+  }) {
+    final cleanPhone = (driverPhone ?? '').trim();
+    if (cleanPhone.isNotEmpty &&
+        unit.phoneNumber != null &&
+        unit.phoneNumber!.trim().isNotEmpty) {
+      return unit.phoneNumber!.trim() == cleanPhone;
+    }
+    final cleanName = (driverName ?? '').trim().toLowerCase();
+    if (cleanName.isEmpty) return false;
+    return unit.driverName.trim().toLowerCase() == cleanName;
+  }
+
+  static List<PilaDriverUnit> getTerminalQueue(
+    String terminalId, {
+    String? driverName,
+    String? driverPhone,
+  }) {
     final list = _queues[terminalId] ?? [];
     return list.map((u) {
-      final bool isMe = driverName != null &&
-          (u.driverName.toLowerCase().contains(driverName.toLowerCase()) ||
-              driverName.toLowerCase().contains(u.driverName.toLowerCase()));
+      final bool isMe = (driverName == null && driverPhone == null)
+          ? u.isCurrentDriver
+          : _matchesDriverUnit(
+              u,
+              driverName: driverName,
+              driverPhone: driverPhone,
+            );
       return u.copyWith(isCurrentDriver: isMe);
     }).toList();
   }
 
-  static int getCurrentDriverRank(String terminalId, {String? driverName}) {
-    final list = getTerminalQueue(terminalId, driverName: driverName);
+  static int getCurrentDriverRank(
+    String terminalId, {
+    String? driverName,
+    String? driverPhone,
+  }) {
+    final list = getTerminalQueue(
+      terminalId,
+      driverName: driverName,
+      driverPhone: driverPhone,
+    );
     for (final u in list) {
       if (u.isCurrentDriver) return u.rank;
     }
     return 0; // 0 indicates not currently queued in terminal
   }
 
-  static bool isDriverQueued(String terminalId, {String? driverName}) {
-    return getCurrentDriverRank(terminalId, driverName: driverName) > 0;
+  static bool isDriverQueued(
+    String terminalId, {
+    String? driverName,
+    String? driverPhone,
+  }) {
+    return getCurrentDriverRank(
+          terminalId,
+          driverName: driverName,
+          driverPhone: driverPhone,
+        ) >
+        0;
   }
 
   /// Syncs live multi-driver FIFO queues across all phones from Supabase
@@ -297,6 +323,7 @@ class TodaQueueService {
             rank: rank,
             bodyNumber: plate.isNotEmpty ? plate : '#$rank',
             driverName: name,
+            phoneNumber: phone.isNotEmpty ? phone : null,
             status: rank == 1
                 ? 'Next to Board (First in Line)'
                 : 'In Terminal Queue (#$rank)',
@@ -328,12 +355,20 @@ class TodaQueueService {
   }
 
   // Dequeues driver when taking a passenger: subsequent drivers move up in line
-  static void dequeueDriverForTrip(String terminalId, String driverName) {
+  static void dequeueDriverForTrip(
+    String terminalId,
+    String driverName, {
+    String? driverPhone,
+  }) {
     final list = _queues[terminalId];
     if (list == null || list.isEmpty) return;
-    final index = list.indexWhere((u) =>
-        u.driverName.toLowerCase().contains(driverName.toLowerCase()) ||
-        driverName.toLowerCase().contains(u.driverName.toLowerCase()));
+    final index = list.indexWhere(
+      (u) => _matchesDriverUnit(
+        u,
+        driverName: driverName,
+        driverPhone: driverPhone,
+      ),
+    );
 
     if (index != -1) {
       list.removeAt(index);
@@ -347,12 +382,26 @@ class TodaQueueService {
   }
 
   // Enqueues driver at tail of FIFO line when returning to terminal geofence
-  static int enqueueDriverAtTail(String terminalId, String driverName, String bodyNumber) {
+  static int enqueueDriverAtTail(
+    String terminalId,
+    String driverName,
+    String bodyNumber, {
+    String? driverPhone,
+  }) {
     final list = _queues.putIfAbsent(terminalId, () => []);
-    final existingIndex = list.indexWhere((u) =>
-        u.driverName.toLowerCase().contains(driverName.toLowerCase()) ||
-        driverName.toLowerCase().contains(u.driverName.toLowerCase()) ||
-        u.bodyNumber == bodyNumber);
+    final cleanBody = bodyNumber.trim();
+    final existingIndex = list.indexWhere(
+      (u) =>
+          _matchesDriverUnit(
+            u,
+            driverName: driverName,
+            driverPhone: driverPhone,
+          ) ||
+          (cleanBody.isNotEmpty &&
+              cleanBody != 'Pending' &&
+              cleanBody != 'Unassigned' &&
+              u.bodyNumber == cleanBody),
+    );
 
     if (existingIndex != -1) {
       return list[existingIndex].rank;
@@ -363,6 +412,7 @@ class TodaQueueService {
       rank: newRank,
       bodyNumber: bodyNumber,
       driverName: driverName,
+      phoneNumber: driverPhone,
       status: newRank == 1 ? 'Next to Board (First in Line)' : 'Just Queued (FIFO Line)',
       isCurrentDriver: true,
     );
@@ -394,6 +444,7 @@ class PilaDriverUnit {
   int rank;
   final String bodyNumber;
   final String driverName;
+  final String? phoneNumber;
   final String status;
   final bool isCurrentDriver;
 
@@ -401,6 +452,7 @@ class PilaDriverUnit {
     required this.rank,
     required this.bodyNumber,
     required this.driverName,
+    this.phoneNumber,
     required this.status,
     this.isCurrentDriver = false,
   });
@@ -409,6 +461,7 @@ class PilaDriverUnit {
     int? rank,
     String? bodyNumber,
     String? driverName,
+    String? phoneNumber,
     String? status,
     bool? isCurrentDriver,
   }) {
@@ -416,6 +469,7 @@ class PilaDriverUnit {
       rank: rank ?? this.rank,
       bodyNumber: bodyNumber ?? this.bodyNumber,
       driverName: driverName ?? this.driverName,
+      phoneNumber: phoneNumber ?? this.phoneNumber,
       status: status ?? this.status,
       isCurrentDriver: isCurrentDriver ?? this.isCurrentDriver,
     );

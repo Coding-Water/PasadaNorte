@@ -232,7 +232,7 @@ class _SavedAddressesScreenState extends State<SavedAddressesScreen> {
                       child: ElevatedButton(
                         onPressed: () => Navigator.pop(ctx, true),
                         style: ElevatedButton.styleFrom(
-                          backgroundColor: AppTheme.accentEmerald,
+                          backgroundColor: AppTheme.cancelRed,
                           foregroundColor: Colors.white,
                           elevation: 0,
                           shape: RoundedRectangleBorder(
@@ -451,8 +451,8 @@ class _SavedAddressesScreenState extends State<SavedAddressesScreen> {
                                       IconButton(
                                         tooltip: 'Book ride here',
                                         constraints: const BoxConstraints(
-                                          minWidth: 36,
-                                          minHeight: 36,
+                                          minWidth: 48,
+                                          minHeight: 48,
                                         ),
                                         padding: EdgeInsets.zero,
                                         icon: const Icon(

@@ -2,7 +2,6 @@ import 'dart:async';
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
 import 'package:image_picker/image_picker.dart';
-import 'package:supabase_flutter/supabase_flutter.dart';
 import '../../../core/services/session_cache_service.dart';
 import '../../../core/services/supabase_service.dart';
 import '../../../core/services/system_notification_service.dart';
@@ -11,6 +10,7 @@ import '../../fare/services/fare_calculator_service.dart';
 import '../../rider/views/passenger_service_hub_screen.dart';
 import '../models/user_model.dart';
 import 'face_scan_screen.dart';
+import 'welcome_onboarding_screen.dart';
 
 class PassengerApplicationStatusScreen extends StatefulWidget {
   final String phoneNumber;
@@ -57,7 +57,9 @@ class _PassengerApplicationStatusScreenState
 
   bool get _mentionsFace {
     final noteLower = (_adminNote ?? '').toLowerCase();
-    return noteLower.contains('face') || noteLower.contains('bio scan');
+    return noteLower.contains('face') ||
+        noteLower.contains('bio scan') ||
+        noteLower.contains('selfie');
   }
 
   bool get _showBothResubmit => !_mentionsId && !_mentionsFace;
@@ -68,7 +70,6 @@ class _PassengerApplicationStatusScreenState
   void initState() {
     super.initState();
     _fetchStatus();
-    _subscribeRealtime();
     _pollTimer = Timer.periodic(
       const Duration(seconds: 5),
       (_) => _fetchStatus(silent: true),
@@ -82,17 +83,39 @@ class _PassengerApplicationStatusScreenState
     super.dispose();
   }
 
-  void _subscribeRealtime() {
-    try {
-      _realtimeSub = Supabase.instance.client
-          .from('users')
-          .stream(primaryKey: ['id'])
-          .eq('phone_number', widget.phoneNumber)
-          .listen((rows) {
-        if (!mounted || rows.isEmpty) return;
-        _applyRowUpdate(rows.first);
-      }, onError: (_) {});
-    } catch (_) {}
+  Future<void> _confirmSignOut() async {
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18)),
+        title: const Text('Sign Out?'),
+        content: const Text(
+          'You can sign back in anytime with your phone number to check your verification status.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, false),
+            child: const Text('Stay'),
+          ),
+          ElevatedButton(
+            onPressed: () => Navigator.pop(ctx, true),
+            style: ElevatedButton.styleFrom(
+              backgroundColor: AppTheme.cancelRed,
+              foregroundColor: Colors.white,
+            ),
+            child: const Text('Sign Out'),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true || !mounted) return;
+    await SessionCacheService.clearSession();
+    if (!mounted) return;
+    Navigator.pushAndRemoveUntil(
+      context,
+      MaterialPageRoute(builder: (_) => const WelcomeOnboardingScreen()),
+      (route) => false,
+    );
   }
 
   void _applyRowUpdate(Map<String, dynamic> row) {
@@ -176,7 +199,13 @@ class _PassengerApplicationStatusScreenState
       }
     } catch (_) {
       if (mounted) {
-              }
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text('Could not open file picker. Please check storage permissions.'),
+            backgroundColor: AppTheme.cancelRed,
+          ),
+        );
+      }
       return;
     }
 
@@ -184,13 +213,24 @@ class _PassengerApplicationStatusScreenState
     setState(() => _isUploadingId = true);
 
     final allDone = !_needsFaceResubmit || _faceRedone;
-    await SupabaseService.resubmitRiderIdDocument(
+    final ok = await SupabaseService.resubmitRiderIdDocument(
       phoneNumber: widget.phoneNumber,
       localPath: path,
       markPending: allDone,
     );
 
     if (!mounted) return;
+    if (!ok) {
+      setState(() => _isUploadingId = false);
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('ID upload failed. Check your connection and try again.'),
+          backgroundColor: AppTheme.cancelRed,
+        ),
+      );
+      return;
+    }
+
     setState(() {
       _reuploadedIdPath = path;
       _idReuploaded = true;
@@ -279,14 +319,9 @@ class _PassengerApplicationStatusScreenState
         _status == 're_upload_requested' || _status == 'resubmission_requested';
     final isRejected = _status == 'rejected';
 
-    final noteLower = (_adminNote ?? '').toLowerCase();
-    final mentionsId = noteLower.contains('submitted id') ||
-        noteLower.contains('valid id') ||
-        noteLower.contains('government id');
-    final mentionsFace = noteLower.contains('face') ||
-        noteLower.contains('bio scan') ||
-        noteLower.contains('selfie');
-    final showBothResubmit = !mentionsId && !mentionsFace;
+    final mentionsId = _mentionsId;
+    final mentionsFace = _mentionsFace;
+    final showBothResubmit = _showBothResubmit;
 
     return PopScope(
       canPop: false,
@@ -318,6 +353,11 @@ class _PassengerApplicationStatusScreenState
                     Icons.refresh_rounded,
                     color: AppTheme.primarySlate,
                   ),
+          ),
+          IconButton(
+            onPressed: _confirmSignOut,
+            tooltip: 'Sign Out',
+            icon: const Icon(Icons.logout_rounded, color: AppTheme.cancelRed),
           ),
         ],
       ),
@@ -556,6 +596,10 @@ class _PassengerApplicationStatusScreenState
                               OutlinedButton.icon(
                                 onPressed: () =>
                                     _reuploadId(ImageSource.camera),
+                                style: OutlinedButton.styleFrom(
+                                  minimumSize: const Size(0, 44),
+                                  padding: const EdgeInsets.symmetric(horizontal: 12),
+                                ),
                                 icon: const Icon(Icons.camera_alt_rounded,
                                     size: 16),
                                 label: const Text('Camera'),
@@ -563,6 +607,10 @@ class _PassengerApplicationStatusScreenState
                               OutlinedButton.icon(
                                 onPressed: () =>
                                     _reuploadId(ImageSource.gallery),
+                                style: OutlinedButton.styleFrom(
+                                  minimumSize: const Size(0, 44),
+                                  padding: const EdgeInsets.symmetric(horizontal: 12),
+                                ),
                                 icon: const Icon(Icons.photo_library_rounded,
                                     size: 16),
                                 label: const Text('Gallery'),
@@ -570,6 +618,10 @@ class _PassengerApplicationStatusScreenState
                               OutlinedButton.icon(
                                 onPressed: () =>
                                     _reuploadId(null, pickFile: true),
+                                style: OutlinedButton.styleFrom(
+                                  minimumSize: const Size(0, 44),
+                                  padding: const EdgeInsets.symmetric(horizontal: 12),
+                                ),
                                 icon: const Icon(Icons.upload_file_rounded,
                                     size: 16),
                                 label: const Text('Files'),
@@ -599,7 +651,7 @@ class _PassengerApplicationStatusScreenState
                       style: ElevatedButton.styleFrom(
                         backgroundColor: _faceRedone
                             ? AppTheme.accentEmerald
-                            : Colors.orange.shade700,
+                            : const Color(0xFFB45309),
                         foregroundColor: Colors.white,
                         padding: const EdgeInsets.symmetric(vertical: 14),
                         shape: const StadiumBorder(),

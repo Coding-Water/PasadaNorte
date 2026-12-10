@@ -3691,7 +3691,71 @@ extension _ApplicationsSection on _WebAdminDashboardState {
   }
 
   Widget _buildTrainingDataExportTab() {
-    return _buildMlDemandView();
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.all(20),
+      decoration: BoxDecoration(
+        color: WebTheme.surfaceCard,
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(color: WebTheme.borderSubtle),
+      ),
+      child: Row(
+        children: [
+          Container(
+            padding: const EdgeInsets.all(10),
+            decoration: BoxDecoration(
+              color: WebTheme.brandMintSurface,
+              borderRadius: BorderRadius.circular(12),
+            ),
+            child: const Icon(
+              Icons.download_rounded,
+              color: WebTheme.brandEmerald,
+              size: 22,
+            ),
+          ),
+          const SizedBox(width: 14),
+          const Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  'Fare Compliance & Research Dataset Exports',
+                  style: TextStyle(
+                    fontSize: 15,
+                    fontWeight: FontWeight.w800,
+                    color: WebTheme.inkPrimary,
+                  ),
+                ),
+                SizedBox(height: 2),
+                Text(
+                  'Export live completed trip records and audit logs in CSV or JSON format.',
+                  style: TextStyle(
+                    fontSize: 12.5,
+                    color: WebTheme.inkMuted,
+                  ),
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(width: 12),
+          OutlinedButton.icon(
+            onPressed: () => _exportMlDataset('csv'),
+            icon: const Icon(Icons.table_chart_outlined, size: 16),
+            label: const Text('Export CSV'),
+          ),
+          const SizedBox(width: 8),
+          ElevatedButton.icon(
+            onPressed: () => _exportMlDataset('json'),
+            style: ElevatedButton.styleFrom(
+              backgroundColor: WebTheme.brandEmerald,
+              foregroundColor: Colors.white,
+            ),
+            icon: const Icon(Icons.data_object_rounded, size: 16),
+            label: const Text('Export JSON'),
+          ),
+        ],
+      ),
+    );
   }
 
 }

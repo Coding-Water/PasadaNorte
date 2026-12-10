@@ -1,6 +1,5 @@
 import 'dart:io';
 import 'dart:math' as math;
-import 'dart:ui' show Rect;
 import 'package:flutter/foundation.dart';
 import 'package:google_mlkit_face_detection/google_mlkit_face_detection.dart';
 import 'package:http/http.dart' as http;
@@ -123,30 +122,30 @@ class FaceVerificationService {
       return (path: trimmed, isTemp: false);
     }
 
-    String cloudRef = trimmed;
-    if (cloudRef.isEmpty && phoneNumber.trim().isNotEmpty) {
-      try {
-        if (role == UserRole.driver) {
-          final app = await SupabaseService.getDriverApplicationByPhone(phoneNumber);
-          cloudRef = (app?['license_photo_url'] ?? app?['profile_photo_url'] ?? '')
-              .toString()
-              .trim();
-        } else {
-          final user = await SupabaseService.findUserByPhone(phoneNumber);
-          cloudRef = (user?['id_photo_url'] ?? '').toString().trim();
-        }
-      } catch (_) {}
+    String? downloadUrl;
+    if (trimmed.startsWith('http://') || trimmed.startsWith('https://')) {
+      downloadUrl = trimmed;
+    } else if (phoneNumber.trim().isNotEmpty) {
+      // Request a short-lived signed URL for the applicant's own active resubmission ID portrait
+      downloadUrl = await SupabaseService.resolveApplicantDocumentUrl(
+        phoneNumber: phoneNumber,
+        role: role.name,
+        docKind: 'id_portrait',
+      );
     }
 
-    if (cloudRef.isEmpty) return (path: null, isTemp: false);
-    if (!cloudRef.startsWith('storage://') && !cloudRef.startsWith('http')) {
+    if ((downloadUrl == null || downloadUrl.isEmpty) &&
+        trimmed.startsWith('storage://')) {
+      downloadUrl = await SupabaseService.resolveDocumentDisplayUrl(trimmed);
+    }
+
+    if (downloadUrl == null || downloadUrl.isEmpty) {
       return (path: null, isTemp: false);
     }
 
     try {
-      final url = await SupabaseService.resolveDocumentDisplayUrl(cloudRef);
-      if (url == null || url.isEmpty) return (path: null, isTemp: false);
-      final resp = await http.get(Uri.parse(url)).timeout(const Duration(seconds: 6));
+      final resp =
+          await http.get(Uri.parse(downloadUrl)).timeout(const Duration(seconds: 6));
       if (resp.statusCode != 200 || resp.bodyBytes.isEmpty) {
         return (path: null, isTemp: false);
       }
@@ -257,23 +256,35 @@ class FaceVerificationService {
     if (interpreter == null) return null;
 
     try {
-      final emb1 = await _extractFaceEmbedding(
-        interpreter: interpreter,
-        imagePath: idPhotoPath,
-        boundingBox: idFace.boundingBox,
+      final idTensors = await compute(
+        _prepareFaceTensorsIsolate,
+        _FaceCropRequest(
+          imagePath: idPhotoPath,
+          left: idFace.boundingBox.left,
+          top: idFace.boundingBox.top,
+          right: idFace.boundingBox.right,
+          bottom: idFace.boundingBox.bottom,
+          includeFlipped: false,
+        ),
       );
-      final emb2 = await _extractFaceEmbedding(
-        interpreter: interpreter,
-        imagePath: liveFacePath,
-        boundingBox: liveFace.boundingBox,
+      final liveTensors = await compute(
+        _prepareFaceTensorsIsolate,
+        _FaceCropRequest(
+          imagePath: liveFacePath,
+          left: liveFace.boundingBox.left,
+          top: liveFace.boundingBox.top,
+          right: liveFace.boundingBox.right,
+          bottom: liveFace.boundingBox.bottom,
+          includeFlipped: true,
+        ),
       );
-      final emb2Flipped = await _extractFaceEmbedding(
-        interpreter: interpreter,
-        imagePath: liveFacePath,
-        boundingBox: liveFace.boundingBox,
-        flipHorizontal: true,
-      );
-      if (emb1 == null || emb2 == null) return null;
+      if (idTensors == null || liveTensors == null) return null;
+
+      final emb1 = _runMobileFaceNet(interpreter, idTensors.direct);
+      final emb2 = _runMobileFaceNet(interpreter, liveTensors.direct);
+      final emb2Flipped = liveTensors.flipped != null
+          ? _runMobileFaceNet(interpreter, liveTensors.flipped!)
+          : null;
 
       final directSim = _cosineSimilarity(emb1, emb2).clamp(-1.0, 1.0);
       final flippedSim = emb2Flipped != null
@@ -298,64 +309,13 @@ class FaceVerificationService {
     }
   }
 
-  static Future<List<double>?> _extractFaceEmbedding({
-    required Interpreter interpreter,
-    required String imagePath,
-    required Rect boundingBox,
-    bool flipHorizontal = false,
-  }) async {
-    final bytes = await File(imagePath).readAsBytes();
-    final decoded = img.decodeImage(bytes);
-    if (decoded == null) return null;
-
-    var oriented = img.bakeOrientation(decoded);
-    if (boundingBox.right > oriented.width * 1.15 ||
-        boundingBox.bottom > oriented.height * 1.15) {
-      oriented = decoded;
-    }
-    final padX = boundingBox.width * 0.15;
-    final padY = boundingBox.height * 0.15;
-
-    final left = math.max(0, (boundingBox.left - padX).floor());
-    final top = math.max(0, (boundingBox.top - padY).floor());
-    final right = math.min(oriented.width, (boundingBox.right + padX).ceil());
-    final bottom = math.min(oriented.height, (boundingBox.bottom + padY).ceil());
-    final cropW = right - left;
-    final cropH = bottom - top;
-    if (cropW < 16 || cropH < 16) return null;
-
-    var cropped = img.copyCrop(
-      oriented,
-      x: left,
-      y: top,
-      width: cropW,
-      height: cropH,
-    );
-    if (flipHorizontal) {
-      cropped = img.flipHorizontal(cropped);
-    }
-    final resized = img.copyResize(cropped, width: 112, height: 112);
-
-    // Input tensor: [1, 112, 112, 3] float32 normalized to [-1.0, 1.0]
-    final input = List.generate(
-      1,
-      (_) => List.generate(
-        112,
-        (y) => List.generate(112, (x) {
-          final pixel = resized.getPixel(x, y);
-          return <double>[
-            (pixel.r.toDouble() - 128.0) / 128.0,
-            (pixel.g.toDouble() - 128.0) / 128.0,
-            (pixel.b.toDouble() - 128.0) / 128.0,
-          ];
-        }),
-      ),
-    );
-
+  static List<double> _runMobileFaceNet(
+    Interpreter interpreter,
+    List<List<List<List<double>>>> input,
+  ) {
     final outShape = interpreter.getOutputTensor(0).shape;
     final embSize = outShape.isNotEmpty ? outShape.last : 192;
     final output = List.generate(1, (_) => List<double>.filled(embSize, 0.0));
-
     interpreter.run(input, output);
     final raw = output.first;
     final norm = math.sqrt(raw.fold<double>(0.0, (sum, v) => sum + v * v));
@@ -504,4 +464,86 @@ class FaceVerificationService {
 
     return result;
   }
+}
+
+class _FaceCropRequest {
+  final String imagePath;
+  final double left;
+  final double top;
+  final double right;
+  final double bottom;
+  final bool includeFlipped;
+
+  const _FaceCropRequest({
+    required this.imagePath,
+    required this.left,
+    required this.top,
+    required this.right,
+    required this.bottom,
+    required this.includeFlipped,
+  });
+}
+
+class _FaceTensorPair {
+  final List<List<List<List<double>>>> direct;
+  final List<List<List<List<double>>>>? flipped;
+
+  const _FaceTensorPair({required this.direct, this.flipped});
+}
+
+List<List<List<List<double>>>> _imageToFaceTensor(img.Image resized) {
+  return List.generate(
+    1,
+    (_) => List.generate(
+      112,
+      (y) => List.generate(112, (x) {
+        final pixel = resized.getPixel(x, y);
+        return <double>[
+          (pixel.r.toDouble() - 128.0) / 128.0,
+          (pixel.g.toDouble() - 128.0) / 128.0,
+          (pixel.b.toDouble() - 128.0) / 128.0,
+        ];
+      }),
+    ),
+  );
+}
+
+_FaceTensorPair? _prepareFaceTensorsIsolate(_FaceCropRequest req) {
+  final file = File(req.imagePath);
+  if (!file.existsSync()) return null;
+  final bytes = file.readAsBytesSync();
+  final decoded = img.decodeImage(bytes);
+  if (decoded == null) return null;
+
+  var oriented = img.bakeOrientation(decoded);
+  if (req.right > oriented.width * 1.15 || req.bottom > oriented.height * 1.15) {
+    oriented = decoded;
+  }
+
+  final boxW = req.right - req.left;
+  final boxH = req.bottom - req.top;
+  final padX = boxW * 0.15;
+  final padY = boxH * 0.15;
+
+  final left = math.max(0, (req.left - padX).floor());
+  final top = math.max(0, (req.top - padY).floor());
+  final right = math.min(oriented.width, (req.right + padX).ceil());
+  final bottom = math.min(oriented.height, (req.bottom + padY).ceil());
+  final cropW = right - left;
+  final cropH = bottom - top;
+  if (cropW < 16 || cropH < 16) return null;
+
+  final cropped = img.copyCrop(
+    oriented,
+    x: left,
+    y: top,
+    width: cropW,
+    height: cropH,
+  );
+  final resized = img.copyResize(cropped, width: 112, height: 112);
+  final direct = _imageToFaceTensor(resized);
+  final flipped = req.includeFlipped
+      ? _imageToFaceTensor(img.flipHorizontal(resized))
+      : null;
+  return _FaceTensorPair(direct: direct, flipped: flipped);
 }

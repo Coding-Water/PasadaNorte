@@ -63,6 +63,7 @@ export async function dispatchSmsViaGateway(
       'Content-Type': 'application/json',
     },
     body: JSON.stringify(payload),
+    signal: AbortSignal.timeout(8000),
   });
 
   const body = await smsResp.text();
@@ -110,6 +111,7 @@ export async function checkSmsGatewayStatus(): Promise<{
     const resp = await fetch(devicesUrl, {
       method: 'GET',
       headers: { Authorization: `Basic ${basicAuth}` },
+      signal: AbortSignal.timeout(8000),
     });
     if (!resp.ok) {
       return {

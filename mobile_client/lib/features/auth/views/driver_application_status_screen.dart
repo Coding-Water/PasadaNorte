@@ -10,6 +10,7 @@ import '../../driver/views/driver_map_duty_screen.dart';
 import '../../fare/services/fare_calculator_service.dart';
 import '../models/user_model.dart';
 import 'face_scan_screen.dart';
+import 'welcome_onboarding_screen.dart';
 
 // NOTIFICATION CHECKLIST:
 // [x] Native Android Notification Center alerts (Approved / Resubmission / Rejected)
@@ -139,19 +140,6 @@ class _DriverApplicationStatusScreenState
   }
 
   void _listenToApplicationStatus() {
-    final client = SupabaseService.client;
-    if (client == null) return;
-    try {
-      _statusSubscription = client
-          .from('driver_applications')
-          .stream(primaryKey: ['id'])
-          .eq('phone_number', widget.phoneNumber)
-          .listen((rows) {
-            if (!mounted || rows.isEmpty) return;
-            _applyStatusUpdate(rows.first);
-          });
-    } catch (_) {}
-
     _pollTimer?.cancel();
     _pollTimer = Timer.periodic(const Duration(seconds: 5), (_) async {
       final row =
@@ -159,6 +147,41 @@ class _DriverApplicationStatusScreenState
       if (!mounted || row == null) return;
       _applyStatusUpdate(row);
     });
+  }
+
+  Future<void> _confirmSignOut() async {
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18)),
+        title: const Text('Sign Out?'),
+        content: const Text(
+          'You can sign back in anytime with your phone number to check your driver application status.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, false),
+            child: const Text('Stay'),
+          ),
+          ElevatedButton(
+            onPressed: () => Navigator.pop(ctx, true),
+            style: ElevatedButton.styleFrom(
+              backgroundColor: AppTheme.cancelRed,
+              foregroundColor: Colors.white,
+            ),
+            child: const Text('Sign Out'),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true || !mounted) return;
+    await SessionCacheService.clearSession();
+    if (!mounted) return;
+    Navigator.pushAndRemoveUntil(
+      context,
+      MaterialPageRoute(builder: (_) => const WelcomeOnboardingScreen()),
+      (route) => false,
+    );
   }
 
   void _applyStatusUpdate(Map<String, dynamic> row) {
@@ -237,13 +260,19 @@ class _DriverApplicationStatusScreenState
           content: Text(
             'Please complete Selfie Verification before submitting.',
           ),
-          backgroundColor: Colors.orange,
+          backgroundColor: Color(0xFFB45309),
         ),
       );
       return;
     }
     if (_replacementFiles.isEmpty) {
-            return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Please upload at least one updated document before submitting.'),
+          backgroundColor: Color(0xFFB45309),
+        ),
+      );
+      return;
     }
 
     setState(() => _isResubmitting = true);
@@ -263,7 +292,17 @@ class _DriverApplicationStatusScreenState
       }
     });
 
-      }
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text(
+          ok
+              ? 'Updated documents submitted for MINC review.'
+              : 'Could not upload your documents. Check your connection and try again.',
+        ),
+        backgroundColor: ok ? AppTheme.accentEmerald : AppTheme.cancelRed,
+      ),
+    );
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -323,6 +362,11 @@ class _DriverApplicationStatusScreenState
                     child: CircularProgressIndicator(strokeWidth: 2),
                   )
                 : const Icon(Icons.refresh_rounded, color: AppTheme.primarySlate),
+          ),
+          IconButton(
+            onPressed: _confirmSignOut,
+            tooltip: 'Sign Out',
+            icon: const Icon(Icons.logout_rounded, color: AppTheme.cancelRed),
           ),
         ],
       ),
@@ -586,6 +630,10 @@ class _DriverApplicationStatusScreenState
                                 entry.value,
                                 ImageSource.camera,
                               ),
+                              style: OutlinedButton.styleFrom(
+                                minimumSize: const Size(0, 44),
+                                padding: const EdgeInsets.symmetric(horizontal: 12),
+                              ),
                               icon: const Icon(Icons.camera_alt_rounded, size: 15),
                               label: const Text('Camera', style: TextStyle(fontSize: 12)),
                             ),
@@ -595,12 +643,20 @@ class _DriverApplicationStatusScreenState
                                 entry.value,
                                 ImageSource.gallery,
                               ),
+                              style: OutlinedButton.styleFrom(
+                                minimumSize: const Size(0, 44),
+                                padding: const EdgeInsets.symmetric(horizontal: 12),
+                              ),
                               icon: const Icon(Icons.photo_library_rounded, size: 15),
                               label: const Text('Gallery', style: TextStyle(fontSize: 12)),
                             ),
                             OutlinedButton.icon(
                               onPressed: () =>
                                   _pickReplacementFile(entry.key, entry.value),
+                              style: OutlinedButton.styleFrom(
+                                minimumSize: const Size(0, 44),
+                                padding: const EdgeInsets.symmetric(horizontal: 12),
+                              ),
                               icon: const Icon(Icons.upload_file_rounded, size: 15),
                               label: const Text('Files', style: TextStyle(fontSize: 12)),
                             ),

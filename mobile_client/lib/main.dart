@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'package:flutter/material.dart';
+import 'core/services/driver_stats_service.dart';
 import 'core/services/onboarding_preferences_service.dart';
 import 'core/services/session_cache_service.dart';
 import 'core/services/supabase_service.dart';
@@ -18,13 +19,20 @@ void main() async {
   final hasCompletedOnboarding =
       await OnboardingPreferencesService.hasCompletedOnboarding();
   final savedSession = await SessionCacheService.getSavedSession();
+  // Ensure Supabase client & realtime channel are initialized before cold-start screens subscribe
+  await SupabaseService.initialize().timeout(
+    const Duration(seconds: 5),
+    onTimeout: () {},
+  );
+  if (savedSession?.role == 'driver') {
+    await DriverStatsService.loadSavedStats();
+  }
   runApp(
     PasadaNorteMobileApp(
       showLoginDirectly: hasCompletedOnboarding,
       savedSession: savedSession,
     ),
   );
-  unawaited(SupabaseService.initialize());
   unawaited(SystemNotificationService.initialize());
   WidgetsBinding.instance.addPostFrameCallback((_) {
     debugPrint('First frame rendered successfully — UI is active and ready.');
@@ -91,13 +99,7 @@ class _PasadaNorteMobileAppState extends State<PasadaNorteMobileApp> {
           );
         } else {
           final idTypeStr = session.idType ?? 'National ID (PhilID)';
-          PassengerCategory lockedCat = PassengerCategory.regular;
-          if (idTypeStr.toUpperCase().contains('STUDENT')) {
-            lockedCat = PassengerCategory.student;
-          } else if (idTypeStr.toUpperCase().contains('SENIOR') ||
-              idTypeStr.toUpperCase().contains('PWD')) {
-            lockedCat = PassengerCategory.senior;
-          }
+          final lockedCat = parsePassengerCategoryFromIdType(idTypeStr);
           nav.pushAndRemoveUntil(
             MaterialPageRoute(
               builder: (_) => session.isPendingReview
@@ -145,13 +147,7 @@ class _PasadaNorteMobileAppState extends State<PasadaNorteMobileApp> {
       }
 
       final idTypeStr = session.idType ?? 'National ID (PhilID)';
-      PassengerCategory lockedCat = PassengerCategory.regular;
-      if (idTypeStr.toUpperCase().contains('STUDENT')) {
-        lockedCat = PassengerCategory.student;
-      } else if (idTypeStr.toUpperCase().contains('SENIOR') ||
-          idTypeStr.toUpperCase().contains('PWD')) {
-        lockedCat = PassengerCategory.senior;
-      }
+      final lockedCat = parsePassengerCategoryFromIdType(idTypeStr);
       if (session.isPendingReview) {
         return PassengerApplicationStatusScreen(
           phoneNumber: session.phoneNumber,

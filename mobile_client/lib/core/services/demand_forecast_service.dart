@@ -75,7 +75,6 @@ class DemandZoneForecast {
 }
 
 class DemandForecastService {
-  static String backendUrl = 'http://127.0.0.1:8000';
   static const int kAnonymityThreshold = 5;
 
   // Dataset & Model Benchmarks aligned with Pasada_Norte_Revised_4.docx (Objective 3):
@@ -96,25 +95,6 @@ class DemandForecastService {
 
   // Live Month-1 Trip Logger records (starts empty for real-user data collection)
   static final List<FieldTripLogEntry> fieldTripLogs = [];
-
-  static void recordMonthOneTripLog({
-    required String originZoneCode,
-    required String originZoneName,
-    required int passengerCount,
-    String sourceType = 'Month-1 Digital Logger (v0.1)',
-  }) {
-    fieldTripLogs.insert(
-      0,
-      FieldTripLogEntry(
-        id: 'LOG-v01-00${fieldTripLogs.length + 1}',
-        originZoneCode: originZoneCode,
-        originZoneName: originZoneName,
-        passengerCount: passengerCount,
-        timestamp: DateTime.now(),
-        sourceType: sourceType,
-      ),
-    );
-  }
 
   // Fetches live configured zones + hourly ML demand forecasts from Supabase.
   static Future<List<DemandZoneForecast>> getHourlyForecast({

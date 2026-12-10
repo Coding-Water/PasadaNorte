@@ -70,9 +70,10 @@ class DriverRequirementsChecklistScreen extends StatelessWidget {
         backgroundColor: Colors.white,
         elevation: 0,
         leading: IconButton(
+          tooltip: 'Back',
           icon: const Icon(
             Icons.arrow_back_ios_new_rounded,
-            color: Colors.black,
+            color: AppTheme.primarySlate,
             size: 20,
           ),
           onPressed: () => Navigator.pop(context),
@@ -87,13 +88,13 @@ class DriverRequirementsChecklistScreen extends StatelessWidget {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    // 4-step registration overview bar
+                    // 4-step registration overview bar (Step 1 Info completed, Step 2 Requirements next)
                     Row(
                       children: [
                         for (final step in const [
                           (1, 'Info'),
-                          (2, 'Vehicle'),
-                          (3, 'Docs'),
+                          (2, 'Docs'),
+                          (3, 'Vehicle'),
                           (4, 'Selfie'),
                         ])
                           Expanded(
@@ -101,25 +102,27 @@ class DriverRequirementsChecklistScreen extends StatelessWidget {
                               margin: EdgeInsets.only(right: step.$1 < 4 ? 6 : 0),
                               padding: const EdgeInsets.symmetric(vertical: 6),
                               decoration: BoxDecoration(
-                                color: step.$1 == 1
+                                color: step.$1 <= 2
                                     ? AppTheme.accentEmeraldLight
                                     : const Color(0xFFF8FAFC),
                                 borderRadius: BorderRadius.circular(10),
                                 border: Border.all(
-                                  color: step.$1 == 1
+                                  color: step.$1 == 2
                                       ? AppTheme.accentEmerald
-                                      : Colors.grey.shade200,
+                                      : step.$1 == 1
+                                          ? AppTheme.accentEmerald.withValues(alpha: 0.4)
+                                          : const Color(0xFFE2E8F0),
                                 ),
                               ),
                               child: Text(
                                 '${step.$1}. ${step.$2}',
                                 textAlign: TextAlign.center,
                                 style: TextStyle(
-                                  fontSize: 11,
+                                  fontSize: 12,
                                   fontWeight: FontWeight.w700,
-                                  color: step.$1 == 1
+                                  color: step.$1 <= 2
                                       ? AppTheme.accentEmeraldDark
-                                      : Colors.grey.shade600,
+                                      : AppTheme.textSubtle,
                                 ),
                               ),
                             ),
@@ -220,74 +223,41 @@ class DriverRequirementsChecklistScreen extends StatelessWidget {
                   top: BorderSide(color: Color(0xFFE5E7EB)),
                 ),
               ),
-              child: Row(
-                children: [
-                  Expanded(
-                    child: OutlinedButton(
-                      onPressed: () => Navigator.pop(context),
-                      style: OutlinedButton.styleFrom(
-                        backgroundColor: Colors.white,
-                        foregroundColor: Colors.black,
-                        side: const BorderSide(color: Color(0xFFD1D5DB), width: 1.4),
-                        minimumSize: const Size(0, 52),
-                        shape: RoundedRectangleBorder(
-                          borderRadius: BorderRadius.circular(14),
+              child: SizedBox(
+                width: double.infinity,
+                child: ElevatedButton(
+                  onPressed: () {
+                    Navigator.push(
+                      context,
+                      MaterialPageRoute(
+                        builder: (context) => IdUploadScreen(
+                          phoneNumber: phoneNumber,
+                          fullName: fullName,
+                          role: UserRole.driver,
+                          passengerCategory: passengerCategory,
+                          initialBirthDate: birthDate,
+                          initialProfilePhotoPath: profilePhotoPath,
                         ),
                       ),
-                      child: const Text(
-                        'Back',
-                        textAlign: TextAlign.center,
-                        style: TextStyle(
-                          fontSize: 14,
-                          fontWeight: FontWeight.w700,
-                          color: Colors.black,
-                        ),
-                      ),
+                    );
+                  },
+                  style: ElevatedButton.styleFrom(
+                    backgroundColor: AppTheme.accentEmerald,
+                    foregroundColor: Colors.white,
+                    minimumSize: const Size(double.infinity, 54),
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(16),
                     ),
                   ),
-                  const SizedBox(width: 12),
-                  Expanded(
-                    flex: 2,
-                    child: OutlinedButton(
-                      onPressed: () {
-                        Navigator.push(
-                          context,
-                          MaterialPageRoute(
-                            builder: (context) => IdUploadScreen(
-                              phoneNumber: phoneNumber,
-                              fullName: fullName,
-                              role: UserRole.driver,
-                              passengerCategory: passengerCategory,
-                              initialBirthDate: birthDate,
-                              initialProfilePhotoPath: profilePhotoPath,
-                            ),
-                          ),
-                        );
-                      },
-                      style: OutlinedButton.styleFrom(
-                        backgroundColor: Colors.white,
-                        foregroundColor: AppTheme.accentEmeraldDark,
-                        side: const BorderSide(
-                          color: AppTheme.accentEmeraldDark,
-                          width: 1.8,
-                        ),
-                        minimumSize: const Size(0, 52),
-                        shape: RoundedRectangleBorder(
-                          borderRadius: BorderRadius.circular(14),
-                        ),
-                      ),
-                      child: const Text(
-                        'I Have Complete Requirements',
-                        textAlign: TextAlign.center,
-                        style: TextStyle(
-                          fontSize: 13.5,
-                          fontWeight: FontWeight.w800,
-                          color: AppTheme.accentEmeraldDark,
-                        ),
-                      ),
+                  child: const Text(
+                    'I Have Complete Requirements',
+                    textAlign: TextAlign.center,
+                    style: TextStyle(
+                      fontSize: 15,
+                      fontWeight: FontWeight.w800,
                     ),
                   ),
-                ],
+                ),
               ),
             ),
           ],

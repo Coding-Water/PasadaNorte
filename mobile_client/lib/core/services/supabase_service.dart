@@ -18,6 +18,12 @@ class SupabaseService {
 
   static bool _isConnected = false;
   static bool get isConnected => _isConnected;
+  static String? activeSessionPhone;
+
+  static void setActiveUserPhone(String? phone) {
+    final clean = (phone ?? '').trim();
+    activeSessionPhone = clean.isEmpty ? null : _normalizePhone(clean);
+  }
 
   static SupabaseClient? get client =>
       _isConnected ? Supabase.instance.client : null;
@@ -87,81 +93,28 @@ class SupabaseService {
       TodaQueueService.replaceTerminalsFromSupabase(
         List<Map<String, dynamic>>.from(terminals),
       );
-
-      // 3. Sync 1:1 Face Verification Records (Objective 2 & 5b)
-      final usersRows = await sb
-          .from('users')
-          .select()
-          .order('created_at', ascending: false)
-          .limit(25)
-          .timeout(const Duration(seconds: 4));
-
-      if (usersRows.isNotEmpty) {
-        final List<FaceVerificationRecord> fetched = [];
-        for (final r in usersRows) {
-          final statusStr = (r['verification_status'] as String?) ?? 'pending';
-          final status = VerificationStatus.values.firstWhere(
-            (e) => e.name == statusStr || (statusStr == 're_upload_requested' && e == VerificationStatus.reUploadRequested),
-            orElse: () => VerificationStatus.pending,
-          );
-          final roleStr = (r['role'] as String?) ?? 'rider';
-          final role = roleStr == 'driver' ? UserRole.driver : UserRole.rider;
-
-          fetched.add(
-            FaceVerificationRecord(
-              id: (r['id'] as String?) ?? 'VER-SB',
-              fullName: (r['full_name'] as String?) ?? 'Unknown User',
-              phoneNumber: (r['phone_number'] as String?) ?? '',
-              role: role,
-              idType: (r['id_type'] as String?) ?? 'Government ID',
-              similarityScorePercent: (r['ai_similarity_percent'] as num?)?.toDouble() ?? 0.0,
-              processingTimeMs: (r['verification_latency_ms'] as num?)?.toInt() ?? 1400,
-              status: status,
-              adminNote: (r['admin_review_note'] as String?) ?? '',
-              timestamp: DateTime.tryParse((r['created_at'] as String?) ?? '') ?? DateTime.now(),
-            ),
-          );
-        }
-        FaceVerificationService.verificationQueue
-          ..clear()
-          ..addAll(fetched);
-      }
     } catch (_) {
       // Keeps local state if offline
     }
   }
 
-  // Saves updated Laoag City Fare Guide Table to Supabase
-  static Future<void> upsertFareConfig(FareConfig config) async {
-    if (!_isConnected) return;
+  /// Fetches non-PII online drivers currently queued in Digital Pila via scoped RPC.
+  static Future<List<Map<String, dynamic>>> fetchOnlinePilaDrivers() async {
+    if (!_isConnected) return const [];
     try {
-      await Supabase.instance.client.from('fare_guide_table').upsert({
-        'id': 1,
-        'ordinance_label': config.ordinanceLabel,
-        'regular_first_km_fare': config.regularFirstKmFare,
-        'discounted_first_km_fare': config.discountedFirstKmFare,
-        'succeeding_km_rate': config.succeedingKmRate,
-        'fifth_km_onward_rate': config.fifthKmOnwardRate,
-        'base_distance_km': config.baseDistanceKm,
-        'statutory_discount_share_rate': config.succeedingDiscountRate,
-        'updated_at': DateTime.now().toIso8601String(),
-      });
+      final res = await Supabase.instance.client
+          .rpc('get_online_pila_drivers')
+          .timeout(const Duration(seconds: 5));
+      if (res is List) {
+        return res
+            .whereType<Map>()
+            .map((e) => Map<String, dynamic>.from(e))
+            .toList();
+      }
     } catch (e) {
-      debugPrint('Supabase upsertFareConfig error: $e');
+      debugPrint('Supabase fetchOnlinePilaDrivers error: $e');
     }
-  }
-
-  // Saves updated TODA Geofence Radius to Supabase PostGIS table
-  static Future<void> updateTerminalRadius(String terminalId, double radiusMeters) async {
-    if (!_isConnected) return;
-    try {
-      await Supabase.instance.client
-          .from('toda_terminals')
-          .update({'radius_meters': radiusMeters})
-          .eq('id', terminalId);
-    } catch (e) {
-      debugPrint('Supabase updateTerminalRadius error: $e');
-    }
+    return const [];
   }
 
   /// Syncs driver online/offline duty status, real GPS coordinates, and Pila terminal occupancy.
@@ -262,78 +215,31 @@ class SupabaseService {
 
     if (!_isConnected) return _localRegisteredUsers[phoneNumber]!['id'] as String;
     try {
-      final inserted = await Supabase.instance.client
-          .from('users')
-          .upsert({
-            'phone_number': phoneNumber,
-            'full_name': fullName,
-            'role': role.name,
-            'id_type': tagIdType,
-            'informed_consent_signed': true,
-            'informed_consent_timestamp': DateTime.now().toIso8601String(),
-            'ai_similarity_percent': result.similarityScorePercent,
-            'verification_latency_ms': result.processingTimeMs,
-            'verification_status': verificationStatusStr,
-            'verification_images_deleted': result.verificationImagesDeleted,
-            if (!keepReuploadStatus) 'admin_review_note': result.decisionNote,
-            if (uploadedIdPhotoUrl != null && uploadedIdPhotoUrl.isNotEmpty)
-              'id_photo_url': uploadedIdPhotoUrl,
-            if (uploadedProfilePhotoUrl != null &&
-                uploadedProfilePhotoUrl.isNotEmpty)
-              'profile_photo_url': uploadedProfilePhotoUrl,
-          }, onConflict: 'phone_number')
-          .select()
-          .maybeSingle();
+      final userIdRaw = await Supabase.instance.client.rpc(
+        'upsert_mobile_user_verification',
+        params: {
+          'p_phone': phoneNumber,
+          'p_full_name': fullName,
+          'p_role': role.name,
+          'p_id_type': tagIdType,
+          'p_ai_similarity': result.similarityScorePercent,
+          'p_latency_ms': result.processingTimeMs,
+          'p_keep_reupload_status': keepReuploadStatus,
+          'p_admin_review_note': keepReuploadStatus ? null : result.decisionNote,
+          'p_id_photo_url': uploadedIdPhotoUrl,
+          'p_profile_photo_url': uploadedProfilePhotoUrl,
+        },
+      );
 
-      // Best-effort update for optional passenger media columns so missing schema
-      // columns never break core registration.
-      final mediaUpdates = <String, dynamic>{};
-      if (uploadedIdPhotoUrl != null && uploadedIdPhotoUrl.isNotEmpty) {
-        mediaUpdates['id_photo_url'] = uploadedIdPhotoUrl;
-      }
-      if (uploadedProfilePhotoUrl != null &&
-          uploadedProfilePhotoUrl.isNotEmpty) {
-        mediaUpdates['profile_photo_url'] = uploadedProfilePhotoUrl;
-      }
-      if (mediaUpdates.isNotEmpty) {
-        try {
-          await Supabase.instance.client
-              .from('users')
-              .update(mediaUpdates)
-              .eq('phone_number', phoneNumber);
-        } catch (e) {
-          debugPrint('Supabase users media update error: $e');
-        }
-      }
-
-      if (role != UserRole.rider && result.isApproved) {
-        if (uploadedIdPhotoUrl != null &&
-            uploadedIdPhotoUrl.isNotEmpty &&
-            !uploadedIdPhotoUrl.startsWith('http')) {
-          await purgeBiometricStagingImage(
-            bucket: 'id-documents',
-            path: uploadedIdPhotoUrl,
-          );
-        }
-        if (uploadedProfilePhotoUrl != null &&
-            uploadedProfilePhotoUrl.isNotEmpty &&
-            !uploadedProfilePhotoUrl.startsWith('http') &&
-            !uploadedProfilePhotoUrl.startsWith('assets/')) {
-          await purgeBiometricStagingImage(
-            bucket: 'biometric-vault',
-            path: uploadedProfilePhotoUrl,
-          );
-        }
-      }
-
-      if (inserted != null && inserted['id'] != null) {
-        final userId = inserted['id'] as String;
+      final userId = userIdRaw?.toString();
+      if (userId != null && userId.isNotEmpty) {
+        _localRegisteredUsers[phoneNumber]?['id'] = userId;
         await Supabase.instance.client.from('biometric_access_logs').insert({
           'target_user_id': userId,
           'action_type': role == UserRole.rider
               ? 'PASSENGER_SUBMITTED_FOR_ADMIN_REVIEW'
               : (result.isApproved
-                  ? '1_TO_1_AUTO_APPROVED_IMAGES_PURGED'
+                  ? '1_TO_1_HIGH_CONFIDENCE_SUBMITTED'
                   : 'REFERRED_TO_ADMIN_PORTAL_QUEUE'),
         });
         return userId;
@@ -344,25 +250,10 @@ class SupabaseService {
     return _localRegisteredUsers[phoneNumber]!['id'] as String;
   }
 
-  /// Fetches the latest passenger (`users`) record from Supabase for live status polling.
+  /// Fetches the latest passenger (`users`) record via scoped RPC.
   static Future<Map<String, dynamic>?> fetchRiderApplicationByPhone(
       String phoneNumber) async {
-    if (_isConnected) {
-      try {
-        final row = await Supabase.instance.client
-            .from('users')
-            .select()
-            .eq('phone_number', phoneNumber)
-            .maybeSingle();
-        if (row != null) {
-          _localRegisteredUsers[phoneNumber] = row;
-          return row;
-        }
-      } catch (e) {
-        debugPrint('Supabase fetchRiderApplicationByPhone error: $e');
-      }
-    }
-    return _localRegisteredUsers[phoneNumber];
+    return findUserByPhone(phoneNumber);
   }
 
   /// Re-uploads a passenger's ID document after admin requests resubmission.
@@ -436,23 +327,23 @@ class SupabaseService {
     return true;
   }
 
-  // Checks if a user account already exists by phone number (queries live Supabase first when connected)
+  // Checks if a user account already exists by phone number via scoped RPC
   static Future<Map<String, dynamic>?> findUserByPhone(String phoneNumber) async {
     if (_isConnected) {
       try {
-        final row = await Supabase.instance.client
-            .from('users')
-            .select()
-            .eq('phone_number', phoneNumber)
-            .maybeSingle();
-        if (row != null) {
+        final res = await Supabase.instance.client
+            .rpc('get_user_by_phone', params: {'p_phone': phoneNumber})
+            .timeout(const Duration(seconds: 6));
+        if (res is List && res.isNotEmpty && res.first is Map) {
+          final row = Map<String, dynamic>.from(res.first as Map);
           _localRegisteredUsers[phoneNumber] = row;
           return row;
         } else {
           _localRegisteredUsers.remove(phoneNumber);
           return null;
         }
-      } catch (_) {
+      } catch (e) {
+        debugPrint('Supabase findUserByPhone error: $e');
         return _localRegisteredUsers[phoneNumber];
       }
     }
@@ -554,6 +445,22 @@ class SupabaseService {
       _uploadDriverDocument(phoneNumber: phoneNumber, docType: 'trike_right', localPathOrName: vehiclePhotos?['Right Side View']),
     ]);
 
+    // When connected, reject submission if any required document failed to upload to Storage
+    if (_isConnected) {
+      final requiredUploads = [
+        uploaded[0],
+        uploaded[1],
+        uploaded[2],
+        uploaded[3],
+        uploaded[5],
+        uploaded[6],
+      ];
+      if (requiredUploads.any((u) => u == null || u.isEmpty)) {
+        lastWriteError = 'One or more required document uploads failed. Please check your connection and try again.';
+        return null;
+      }
+    }
+
     final dbRecord = {
       'phone_number': phoneNumber,
       'full_name': fullName,
@@ -586,54 +493,52 @@ class SupabaseService {
       if (nbiExpiryDate != null)
         'nbi_expiry_date': nbiExpiryDate.toIso8601String().split('T').first,
       'application_status': 'submitted',
-      'created_at': DateTime.now().toIso8601String(),
+      'created_at': DateTime.now().toUtc().toIso8601String(),
     };
 
     final localId = 'drv_app_${DateTime.now().millisecondsSinceEpoch}';
-    _localDriverApplications[phoneNumber] = {
-      'id': localId,
-      ...dbRecord,
-    };
-
-    if (!_isConnected) return localId;
-    try {
-      final inserted = await Supabase.instance.client
-          .from('driver_applications')
-          .insert(dbRecord)
-          .select()
-          .maybeSingle();
-
-      if (inserted != null && inserted['id'] != null) {
-        final remoteId = inserted['id'].toString();
-        _localDriverApplications[phoneNumber] = {
-          ...dbRecord,
-          'id': remoteId,
-        };
-        return remoteId;
-      }
-    } catch (e) {
-      debugPrint('Supabase recordDriverApplication error: $e');
+    if (!_isConnected) {
+      _localDriverApplications[phoneNumber] = {
+        'id': localId,
+        ...dbRecord,
+      };
+      return localId;
     }
-    return localId;
+    try {
+      await Supabase.instance.client
+          .from('driver_applications')
+          .insert(dbRecord);
+      final persisted = await getDriverApplicationByPhone(phoneNumber);
+      final remoteId = persisted?['id']?.toString() ?? localId;
+      _localDriverApplications[phoneNumber] = {
+        ...dbRecord,
+        if (persisted != null) ...persisted,
+        'id': remoteId,
+      };
+      lastWriteError = null;
+      return remoteId;
+    } catch (e) {
+      lastWriteError = e.toString();
+      debugPrint('Supabase recordDriverApplication error: $e');
+      return null;
+    }
   }
 
-  /// Fetches the latest driver application row for [phoneNumber] from Supabase (or local cache).
+  /// Fetches the latest driver application row for [phoneNumber] via scoped RPC.
   static Future<Map<String, dynamic>?> getDriverApplicationByPhone(
     String phoneNumber,
   ) async {
     if (_isConnected) {
       try {
-        final row = await Supabase.instance.client
-            .from('driver_applications')
-            .select()
-            .eq('phone_number', phoneNumber)
-            .order('created_at', ascending: false)
-            .limit(1)
-            .maybeSingle();
-        if (row != null) {
+        final res = await Supabase.instance.client
+            .rpc('get_driver_application_by_phone', params: {'p_phone': phoneNumber})
+            .timeout(const Duration(seconds: 6));
+        if (res is List && res.isNotEmpty && res.first is Map) {
+          final row = Map<String, dynamic>.from(res.first as Map);
           _localDriverApplications[phoneNumber] = row;
           return row;
         }
+        return null;
       } catch (e) {
         debugPrint('Supabase getDriverApplicationByPhone error: $e');
       }
@@ -714,41 +619,7 @@ class SupabaseService {
     }
   }
 
-  // Updates Admin decision (Approve / Reject / Ask Clearer Photos) in Supabase
-  static Future<void> updateAdminReviewDecision({
-    required String phoneNumber,
-    required VerificationStatus newStatus,
-    required String adminNote,
-  }) async {
-    if (!_isConnected) return;
-    try {
-      final dbStatus = newStatus == VerificationStatus.reUploadRequested
-          ? 're_upload_requested'
-          : newStatus.name;
-
-      final updated = await Supabase.instance.client
-          .from('users')
-          .update({
-            'verification_status': dbStatus,
-            'verification_images_deleted': newStatus == VerificationStatus.approved,
-            'admin_review_note': adminNote,
-          })
-          .eq('phone_number', phoneNumber)
-          .select()
-          .maybeSingle();
-
-      if (updated != null && updated['id'] != null) {
-        await Supabase.instance.client.from('biometric_access_logs').insert({
-          'target_user_id': updated['id'],
-          'action_type': 'ADMIN_REVIEW_${dbStatus.toUpperCase()}',
-        });
-      }
-    } catch (e) {
-      debugPrint('Supabase updateRiderReviewStatus error: $e');
-    }
-  }
-
-  // 1. Broadcasts live Driver GPS telemetry to Supabase active_rides table with velocity sanity checks
+  // 1. Broadcasts live Driver GPS telemetry via SECURITY DEFINER RPC (handles INSERT + UPDATE)
   static Future<bool> broadcastDriverTelemetry({
     required String rideId,
     required double latitude,
@@ -768,24 +639,20 @@ class SupabaseService {
 
     if (!_isConnected) return false;
 
-    // Resilience: Retry with exponential backoff on intermittent network drops
     for (int attempt = 1; attempt <= 3; attempt++) {
       try {
-        final payload = <String, dynamic>{
-          'ride_id': rideId,
-          'latitude': latitude,
-          'longitude': longitude,
-          'heading': heading,
-          'stage': stage,
-          'updated_at': DateTime.now().toIso8601String(),
-        };
-        if (isMocked != null) {
-          payload['is_mocked'] = isMocked;
-        }
-        await Supabase.instance.client
-            .from('driver_telemetry')
-            .upsert(payload, onConflict: 'ride_id');
-        return true;
+        final ok = await Supabase.instance.client.rpc(
+          'upsert_driver_telemetry',
+          params: {
+            'p_ride_id': rideId,
+            'p_latitude': latitude,
+            'p_longitude': longitude,
+            'p_heading': heading,
+            'p_stage': stage,
+            'p_is_mocked': isMocked ?? false,
+          },
+        );
+        return ok == true;
       } catch (_) {
         if (attempt < 3) {
           await Future.delayed(Duration(milliseconds: 250 * attempt));
@@ -802,7 +669,7 @@ class SupabaseService {
     required double longitude,
     String reason = 'DRIVER_TRIGGERED_EMERGENCY_SOS',
   }) async {
-    if (!_isConnected) return true; // Graceful fallback
+    if (!_isConnected) return false;
     try {
       await Supabase.instance.client.from('emergency_sos_alerts').insert({
         'driver_name': driverName,
@@ -810,11 +677,12 @@ class SupabaseService {
         'longitude': longitude,
         'alert_reason': reason,
         'status': 'ACTIVE_DISPATCHED',
-        'created_at': DateTime.now().toIso8601String(),
+        'created_at': DateTime.now().toUtc().toIso8601String(),
       });
       return true;
-    } catch (_) {
-      return true;
+    } catch (e) {
+      debugPrint('Supabase broadcastSosAlert error: $e');
+      return false;
     }
   }
 
@@ -830,6 +698,8 @@ class SupabaseService {
     required String destination,
     double? dropoffLat,
     double? dropoffLng,
+    String tripType = 'regular_ride',
+    double? expectedFare,
   }) async {
     if (!_isConnected) return false;
     try {
@@ -842,7 +712,9 @@ class SupabaseService {
         'dropoff_location': destination,
         if (dropoffLat != null) 'dropoff_lat': dropoffLat,
         if (dropoffLng != null) 'dropoff_lng': dropoffLng,
-        'completed_at': DateTime.now().toIso8601String(),
+        'trip_type': tripType,
+        if (expectedFare != null) 'expected_fare': expectedFare,
+        'completed_at': DateTime.now().toUtc().toIso8601String(),
       });
       lastWriteError = null;
       return true;
@@ -899,41 +771,71 @@ class SupabaseService {
     return null;
   }
 
+  /// Requests a short-lived signed URL for an applicant's own avatar or active resubmission
+  /// ID portrait via the server-guarded `get-applicant-doc-url` Edge Function.
+  static Future<String?> resolveApplicantDocumentUrl({
+    required String phoneNumber,
+    required String role,
+    required String docKind,
+  }) async {
+    final cleanPhone = phoneNumber.trim();
+    if (!_isConnected || cleanPhone.isEmpty) return null;
+    try {
+      final res = await Supabase.instance.client.functions
+          .invoke(
+            'get-applicant-doc-url',
+            body: {
+              'phone_number': cleanPhone,
+              'role': role,
+              'doc_kind': docKind,
+            },
+          )
+          .timeout(const Duration(seconds: 6));
+      final data = res.data;
+      if (data is Map && data['ok'] == true && data['url'] is String) {
+        final url = (data['url'] as String).trim();
+        return url.isNotEmpty ? url : null;
+      }
+    } catch (e) {
+      debugPrint('Supabase resolveApplicantDocumentUrl error: $e');
+    }
+    return null;
+  }
+
   /// Explicitly purges raw biometric capture image from private storage
-  /// immediately upon approval or admin decision (NPC Circular No. 2023-03).
+  /// (parses `storage://<bucket>/<path>` automatically).
   static Future<bool> purgeBiometricStagingImage({
     required String bucket,
     required String path,
   }) async {
-    if (!_isConnected) return true;
+    if (!_isConnected) return false;
     try {
-      await Supabase.instance.client.storage.from(bucket).remove([path]);
-      return true;
+      String effectiveBucket = bucket;
+      String effectivePath = path.trim();
+      if (effectivePath.startsWith('storage://')) {
+        final rest = effectivePath.substring('storage://'.length);
+        final slash = rest.indexOf('/');
+        if (slash > 0 && slash < rest.length - 1) {
+          effectiveBucket = rest.substring(0, slash);
+          effectivePath = rest.substring(slash + 1);
+        }
+      }
+      final removed = await Supabase.instance.client.storage
+          .from(effectiveBucket)
+          .remove([effectivePath]);
+      return removed.isNotEmpty;
     } catch (_) {
       return false;
     }
   }
 
-  /// Appends an access/review audit entry to biometric_access_logs
-  static Future<void> logBiometricAccess({
-    required String targetUserId,
-    required String actionType,
-  }) async {
-    if (!_isConnected) return;
-    try {
-      await Supabase.instance.client.from('biometric_access_logs').insert({
-        'target_user_id': targetUserId,
-        'action_type': actionType,
-        'logged_at': DateTime.now().toIso8601String(),
-      });
-    } catch (e) {
-      debugPrint('Supabase logBiometricAccess error: $e');
-    }
-  }
-
   static RealtimeChannel? _dispatchChannel;
+  static RealtimeChannel? _activeRideChannel;
+  static String? _activeRideId;
+  static bool _isRideChannelSubscribed = false;
+  static Completer<void>? _rideSubscribeCompleter;
   static int _dispatchChannelVersion = 0;
-  static const int _kRequiredDispatchVersion = 3;
+  static const int _kRequiredDispatchVersion = 4;
   static bool _isDispatchSubscribed = false;
   static Completer<void>? _dispatchSubscribeCompleter;
   static final ValueNotifier<Map<String, dynamic>?> activeRenewalAlertNotifier =
@@ -967,25 +869,38 @@ class SupabaseService {
   static Stream<Map<String, dynamic>> get onDocumentRenewalNotice =>
       _renewalNoticeStreamController.stream;
 
-  /// Syncs an incoming renewal notice payload into local driver state and fires notification.
+  static String _normalizePhone(String raw) {
+    final clean = raw.replaceAll(RegExp(r'[\s\-()]'), '');
+    if (clean.startsWith('09') && clean.length == 11) {
+      return '+63${clean.substring(1)}';
+    }
+    if (clean.startsWith('639') && clean.length == 12) {
+      return '+$clean';
+    }
+    return clean;
+  }
+
+  /// Syncs an incoming renewal notice payload strictly for the matching logged-in driver.
   static Future<void> handleIncomingRenewalNotice(
     Map<String, dynamic> payload, {
     String? currentDriverPhone,
     String? currentDriverName,
   }) async {
-    final targetPhone = (payload['phone_number'] ?? '').toString().trim();
+    final targetPhone = _normalizePhone((payload['phone_number'] ?? '').toString().trim());
     final targetName = (payload['driver_name'] ?? '').toString().trim();
-    final matchesPhone = currentDriverPhone == null ||
-        currentDriverPhone.isEmpty ||
-        targetPhone.isEmpty ||
-        targetPhone == currentDriverPhone;
-    final matchesName = currentDriverName == null ||
-        currentDriverName.isEmpty ||
-        targetName.isEmpty ||
-        targetName.toLowerCase().contains(currentDriverName.toLowerCase()) ||
-        currentDriverName.toLowerCase().contains(targetName.toLowerCase());
+    final effectivePhone = _normalizePhone(
+      (currentDriverPhone != null && currentDriverPhone.trim().isNotEmpty)
+          ? currentDriverPhone
+          : (activeSessionPhone ?? ''),
+    );
 
-    if (!matchesPhone && !matchesName) return;
+    // Require strict recipient match so one driver's renewal notice NEVER kicks other drivers offline
+    if (targetPhone.isNotEmpty) {
+      if (effectivePhone.isEmpty || effectivePhone != targetPhone) return;
+    } else {
+      final cleanName = (currentDriverName ?? '').trim().toLowerCase();
+      if (cleanName.isEmpty || targetName.toLowerCase() != cleanName) return;
+    }
 
     if (targetPhone.isNotEmpty && _localDriverApplications.containsKey(targetPhone)) {
       _localDriverApplications[targetPhone] = {
@@ -1014,45 +929,69 @@ class SupabaseService {
     );
   }
 
-  /// Submits renewed documents from the mobile driver app for MINC Admin review.
-  /// Moves local state to `on_review` (Yellow) and broadcasts `document_renewal_submitted`.
-  static Future<void> submitRenewedDriverDocuments({
+  /// Uploads renewed document files to Storage, updates DB via RPC, and broadcasts `document_renewal_submitted`.
+  /// Returns `true` only when all uploads & DB write succeed.
+  static Future<bool> submitRenewedDriverDocuments({
     required String phoneNumber,
     required String driverName,
     required Map<String, String> renewedFileNames,
   }) async {
+    final Map<String, String> uploadedFiles = {};
+    for (final entry in renewedFileNames.entries) {
+      final uploaded = await _uploadDriverDocument(
+        phoneNumber: phoneNumber,
+        docType: 'renewal_${entry.key}',
+        localPathOrName: entry.value,
+      );
+      if (_isConnected && (uploaded == null || uploaded.isEmpty)) {
+        lastWriteError = 'Failed to upload renewed document (${entry.key}).';
+        return false;
+      }
+      uploadedFiles[entry.key] = uploaded ?? entry.value;
+    }
+
+    if (_isConnected && phoneNumber.isNotEmpty) {
+      try {
+        final ok = await Supabase.instance.client.rpc(
+          'submit_driver_renewal_documents',
+          params: {
+            'p_phone': phoneNumber,
+            'p_message':
+                'ON_REVIEW: Driver submitted renewed files (${uploadedFiles.keys.join(', ')})',
+            'p_renewed_files': uploadedFiles,
+          },
+        );
+        if (ok != true) {
+          lastWriteError = 'Could not update renewal status on server.';
+          return false;
+        }
+      } catch (e) {
+        lastWriteError = e.toString();
+        debugPrint('Supabase submitRenewedDriverDocuments error: $e');
+        return false;
+      }
+    }
+
     final existing = activeRenewalAlertNotifier.value ?? <String, dynamic>{};
     final onReviewPayload = <String, dynamic>{
       ...existing,
       'phone_number': phoneNumber,
       'driver_name': driverName,
       'renewal_status': 'on_review',
-      'renewed_files': renewedFileNames,
-      'submitted_at': DateTime.now().toIso8601String(),
+      'renewed_files': uploadedFiles,
+      'submitted_at': DateTime.now().toUtc().toIso8601String(),
     };
 
     if (_localDriverApplications.containsKey(phoneNumber)) {
       _localDriverApplications[phoneNumber] = {
         ..._localDriverApplications[phoneNumber]!,
         'renewal_status': 'on_review',
-        'renewed_files': renewedFileNames,
+        'renewed_files': uploadedFiles,
       };
     }
     activeRenewalAlertNotifier.value = onReviewPayload;
 
     if (_isConnected && phoneNumber.isNotEmpty) {
-      try {
-        await Supabase.instance.client.rpc(
-          'submit_driver_renewal_documents',
-          params: {
-            'p_phone': phoneNumber,
-            'p_message':
-                'ON_REVIEW: Driver submitted renewed files (${renewedFileNames.values.join(', ')})',
-          },
-        );
-      } catch (e) {
-        debugPrint('Supabase submitRenewedDriverDocuments error: $e');
-      }
       try {
         final channel = getDispatchChannel();
         await channel?.sendBroadcastMessage(
@@ -1060,21 +999,32 @@ class SupabaseService {
           payload: {
             'phone_number': phoneNumber,
             'driver_name': driverName,
-            'renewed_files': renewedFileNames,
-            'submitted_at': DateTime.now().toIso8601String(),
+            'renewed_files': uploadedFiles,
+            'submitted_at': DateTime.now().toUtc().toIso8601String(),
           },
         );
       } catch (e) {
         debugPrint('Supabase broadcast document_renewal_submitted error: $e');
       }
     }
+    return true;
   }
 
-  /// Handles `document_renewal_approved` from web_client MINC Admin.
-  /// Clears the yellow On Review ping & unlocks passenger acceptance.
+  /// Handles `document_renewal_approved` strictly for the matching logged-in driver.
   static Future<void> handleIncomingRenewalApproved(
-    Map<String, dynamic> payload,
-  ) async {
+    Map<String, dynamic> payload, {
+    String? currentDriverPhone,
+  }) async {
+    final targetPhone = _normalizePhone((payload['phone_number'] ?? '').toString().trim());
+    final effectivePhone = _normalizePhone(
+      (currentDriverPhone != null && currentDriverPhone.trim().isNotEmpty)
+          ? currentDriverPhone
+          : (activeSessionPhone ?? ''),
+    );
+    if (targetPhone.isEmpty || effectivePhone.isEmpty || targetPhone != effectivePhone) {
+      return;
+    }
+
     final phone = (payload['phone_number'] ?? '').toString().trim();
     final validUntil = (payload['valid_until'] ??
             DateTime.now().add(const Duration(days: 365)).toIso8601String().split('T').first)
@@ -1083,15 +1033,13 @@ class SupabaseService {
     if (phone.isNotEmpty && _localDriverApplications.containsKey(phone)) {
       _localDriverApplications[phone] = {
         ..._localDriverApplications[phone]!,
-        'license_expiry_date': validUntil,
-        'orcr_expiry_date': validUntil,
-        'mtop_expiry_date': validUntil,
-        'nbi_expiry_date': validUntil,
         'renewal_grace_until': null,
         'renewal_notice_sent_at': null,
         'renewal_notice_message': null,
         'renewal_status': 'approved',
         'application_status': 'approved',
+        if (payload['approved_doc_column'] is String)
+          payload['approved_doc_column'] as String: validUntil,
       };
     }
 
@@ -1100,10 +1048,89 @@ class SupabaseService {
     activeRenewalAlertNotifier.value = null;
 
     await SystemNotificationService.showDriverApplicationNotification(
-      title: 'Renewed Documents Approved! ✅',
+      title: 'Renewed Documents Approved',
       body: 'MINC Admin approved your renewed documents. You can now go online and accept passengers.',
       payload: 'document_renewal_approved',
     );
+  }
+
+  /// Joins a private per-ride Realtime channel (`ride:<rideId>`) for chat, WebRTC calls,
+  /// and live driver GPS updates so active trip messages stay isolated from other rides.
+  static void joinRideChannel(String? rideId) {
+    final cleanId = (rideId ?? '').trim();
+    if (cleanId.isEmpty) return;
+    if (_activeRideId == cleanId && _activeRideChannel != null) return;
+    leaveRideChannel();
+    _activeRideId = cleanId;
+    tripChatNotifier.value = [];
+    if (!_isConnected) return;
+    try {
+      final sb = Supabase.instance.client;
+      _isRideChannelSubscribed = false;
+      _rideSubscribeCompleter = Completer<void>();
+      _activeRideChannel = sb.channel('ride:$cleanId');
+      _activeRideChannel
+          ?.onBroadcast(
+            event: 'trip_chat',
+            callback: (payload) => handleIncomingTripChat(payload),
+          )
+          .onBroadcast(
+            event: 'trip_call_signal',
+            callback: (payload) => handleIncomingTripCallSignal(payload),
+          )
+          .onBroadcast(
+            event: 'trip_stage_update',
+            callback: (payload) => _tripStageUpdateStreamController.add(payload),
+          )
+          .subscribe((status, [error]) {
+        if (status == RealtimeSubscribeStatus.subscribed) {
+          _isRideChannelSubscribed = true;
+          if (_rideSubscribeCompleter != null &&
+              !_rideSubscribeCompleter!.isCompleted) {
+            _rideSubscribeCompleter!.complete();
+          }
+        }
+      });
+    } catch (_) {}
+  }
+
+  static void leaveRideChannel() {
+    if (_activeRideChannel != null) {
+      try {
+        Supabase.instance.client.removeChannel(_activeRideChannel!);
+      } catch (_) {}
+      _activeRideChannel = null;
+    }
+    _activeRideId = null;
+    _isRideChannelSubscribed = false;
+    _rideSubscribeCompleter = null;
+    tripChatNotifier.value = [];
+  }
+
+  static Future<void> _sendOnRideOrDispatchChannel({
+    required String event,
+    required Map<String, dynamic> payload,
+    String? rideId,
+    bool alsoBroadcastDispatch = false,
+  }) async {
+    final cleanRide = (rideId ?? '').trim();
+    if (cleanRide.isNotEmpty) {
+      if (_activeRideId != cleanRide || _activeRideChannel == null) {
+        joinRideChannel(cleanRide);
+      }
+      final ch = _activeRideChannel;
+      if (ch != null) {
+        if (!_isRideChannelSubscribed && _rideSubscribeCompleter != null) {
+          try {
+            await _rideSubscribeCompleter!.future
+                .timeout(const Duration(milliseconds: 1200));
+          } catch (_) {}
+        }
+        await ch.sendBroadcastMessage(event: event, payload: payload);
+        if (!alsoBroadcastDispatch) return;
+      }
+    }
+    await _sendOnDispatchChannel(event: event, payload: payload);
   }
 
   /// Initializes or retrieves the shared Supabase Realtime dispatch channel
@@ -1237,10 +1264,14 @@ class SupabaseService {
       if (extra != null) ...extra,
     };
     _tripStageUpdateStreamController.add(payload);
+    final isHighFrequencyTelemetry =
+        stage == 'driver_location' || stage == 'driver_route_updated';
     try {
-      await _sendOnDispatchChannel(
+      await _sendOnRideOrDispatchChannel(
         event: 'trip_stage_update',
         payload: payload,
+        rideId: rideId,
+        alsoBroadcastDispatch: !isHighFrequencyTelemetry,
       );
     } catch (e) {
       debugPrint('Supabase broadcastTripStageUpdate error: $e');
@@ -1248,6 +1279,13 @@ class SupabaseService {
   }
 
   static void handleIncomingTripChat(Map<String, dynamic> payload) {
+    final incomingRideId = (payload['ride_id'] ?? '').toString().trim();
+    if (_activeRideId != null &&
+        _activeRideId!.isNotEmpty &&
+        incomingRideId.isNotEmpty &&
+        incomingRideId != _activeRideId) {
+      return;
+    }
     final msgId = (payload['id'] ?? '').toString();
     final current = List<Map<String, dynamic>>.from(tripChatNotifier.value);
     if (msgId.isNotEmpty && current.any((m) => m['id'] == msgId)) {
@@ -1255,7 +1293,7 @@ class SupabaseService {
     }
     final normalized = <String, dynamic>{
       'id': msgId.isEmpty ? 'msg_${DateTime.now().microsecondsSinceEpoch}' : msgId,
-      if (payload['ride_id'] != null) 'ride_id': payload['ride_id'].toString(),
+      if (incomingRideId.isNotEmpty) 'ride_id': incomingRideId,
       'sender': (payload['sender'] ?? 'passenger').toString(),
       'sender_name': (payload['sender_name'] ?? '').toString(),
       'text': (payload['text'] ?? '').toString(),
@@ -1285,9 +1323,10 @@ class SupabaseService {
     };
     handleIncomingTripChat(payload);
     try {
-      await _sendOnDispatchChannel(
+      await _sendOnRideOrDispatchChannel(
         event: 'trip_chat',
         payload: payload,
+        rideId: rideId,
       );
     } catch (e) {
       debugPrint('Supabase sendTripChatMessage error: $e');
@@ -1313,27 +1352,26 @@ class SupabaseService {
       'caller_phone': callerPhone,
       'state': state,
       if (webrtcData != null) 'webrtc': webrtcData,
-      'sent_at': DateTime.now().toIso8601String(),
+      'sent_at': DateTime.now().toUtc().toIso8601String(),
     };
     _tripCallSignalStreamController.add(payload);
     try {
-      await _sendOnDispatchChannel(
+      await _sendOnRideOrDispatchChannel(
         event: 'trip_call_signal',
         payload: payload,
+        rideId: rideId,
       );
     } catch (e) {
       debugPrint('Supabase sendTripCallSignal error: $e');
     }
   }
 
-  /// Checks whether Wi-Fi or mobile data is available for an in-app VoIP call.
-  /// Returns `false` only when the device has no Wi-Fi/data connectivity,
-  /// triggering automatic fallback to the cellular phone dialer (`tel:`).
+  /// Checks whether Wi-Fi or mobile data is actually reachable right now
+  /// (never relies on startup-only `_isConnected` flag).
   static Future<bool> hasWifiOrDataForCall() async {
     if (debugForceOnlineForCall != null) {
       return debugForceOnlineForCall!;
     }
-    if (_isConnected) return true;
     try {
       final result = await InternetAddress.lookup('supabase.co')
           .timeout(const Duration(seconds: 2));

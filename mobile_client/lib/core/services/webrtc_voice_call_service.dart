@@ -10,14 +10,24 @@ class WebRtcVoiceCallService {
   WebRtcVoiceCallService._();
   static final WebRtcVoiceCallService instance = WebRtcVoiceCallService._();
 
-  static const Map<String, dynamic> _iceConfig = {
-    'iceServers': [
-      {'urls': 'stun:stun.l.google.com:19302'},
-      {'urls': 'stun:stun1.l.google.com:19302'},
-      {'urls': 'stun:stun2.l.google.com:19302'},
-    ],
-    'sdpSemantics': 'unified-plan',
-  };
+  static const String _turnUrl = String.fromEnvironment('TURN_URL');
+  static const String _turnUsername = String.fromEnvironment('TURN_USERNAME');
+  static const String _turnCredential = String.fromEnvironment('TURN_CREDENTIAL');
+
+  static Map<String, dynamic> get _iceConfig => {
+        'iceServers': [
+          {'urls': 'stun:stun.l.google.com:19302'},
+          {'urls': 'stun:stun1.l.google.com:19302'},
+          {'urls': 'stun:stun2.l.google.com:19302'},
+          if (_turnUrl.isNotEmpty)
+            {
+              'urls': _turnUrl,
+              if (_turnUsername.isNotEmpty) 'username': _turnUsername,
+              if (_turnCredential.isNotEmpty) 'credential': _turnCredential,
+            },
+        ],
+        'sdpSemantics': 'unified-plan',
+      };
 
   RTCPeerConnection? _pc;
   MediaStream? _localStream;
@@ -36,10 +46,15 @@ class WebRtcVoiceCallService {
   final ValueNotifier<bool> mediaConnectedNotifier = ValueNotifier<bool>(false);
   final ValueNotifier<String?> errorNotifier = ValueNotifier<String?>(null);
 
-  bool _matchesRide(Map<String, dynamic> signal) {
-    final incoming = (signal['ride_id'] ?? '').toString();
-    return incoming.isEmpty || _rideId == null || _rideId!.isEmpty || incoming == _rideId;
+  @visibleForTesting
+  bool matchesRideSignal(Map<String, dynamic> signal, {String? expectedRideId}) {
+    final targetRide = (expectedRideId ?? _rideId ?? '').trim();
+    final incoming = (signal['ride_id'] ?? '').toString().trim();
+    if (targetRide.isEmpty || incoming.isEmpty) return false;
+    return incoming == targetRide;
   }
+
+  bool _matchesRide(Map<String, dynamic> signal) => matchesRideSignal(signal);
 
   /// Starts WebRTC audio as the caller (invoked once callee accepts).
   Future<void> startAsCaller({
@@ -123,6 +138,8 @@ class WebRtcVoiceCallService {
         'video': false,
       });
     } catch (e) {
+      await _signalSub?.cancel();
+      _signalSub = null;
       errorNotifier.value = 'Microphone permission required for Wi-Fi/Data call.';
       debugPrint('WebRTC getUserMedia error: $e');
       return;
@@ -347,5 +364,19 @@ class WebRtcVoiceCallService {
       await _pc?.close();
     } catch (_) {}
     _pc = null;
+
+    // Restore normal Android audio routing & release communication focus
+    if (SupabaseService.debugForceOnlineForCall == null && !kIsWeb) {
+      try {
+        await Helper.setSpeakerphoneOn(false);
+        await Helper.setAndroidAudioConfiguration(
+          AndroidAudioConfiguration(
+            manageAudioFocus: false,
+            androidAudioMode: AndroidAudioMode.normal,
+            androidAudioStreamType: AndroidAudioStreamType.music,
+          ),
+        );
+      } catch (_) {}
+    }
   }
 }

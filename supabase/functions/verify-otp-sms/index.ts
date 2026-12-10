@@ -9,6 +9,13 @@ import {
 
 const MAX_ATTEMPTS = 10;
 
+async function signVerificationToken(phone: string, secret: string): Promise<string> {
+  const issuedAt = Math.floor(Date.now() / 1000);
+  const payload = `${phone}:${issuedAt}`;
+  const sig = await sha256Hex(`${payload}:${secret}`);
+  return `${issuedAt}.${sig}`;
+}
+
 Deno.serve(async (req) => {
   if (req.method === 'OPTIONS') {
     return new Response('ok', { headers: corsHeaders });
@@ -28,49 +35,42 @@ Deno.serve(async (req) => {
   const normalizedPhone = normalizePhPhone(String(body.phone_number ?? '').trim());
   const code = String(body.code ?? '').trim();
 
-  if (!normalizedPhone || !/^\d{6}$/.test(code)) {
+  if (!/^\+639\d{9}$/.test(normalizedPhone) || !/^\d{6}$/.test(code)) {
     return jsonResponse({ ok: false, error: 'Valid phone_number and 6-digit code are required' }, 400);
   }
 
+  const serviceRoleKey = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') ?? '';
   const adminClient = createClient(
     Deno.env.get('SUPABASE_URL') ?? '',
-    Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') ?? '',
+    serviceRoleKey,
   );
 
-  const { data: otpRow, error: fetchError } = await adminClient
-    .from('sms_otp_codes')
-    .select('id, code_hash, expires_at, attempts, verified_at')
-    .eq('phone_number', normalizedPhone)
-    .is('verified_at', null)
-    .order('created_at', { ascending: false })
-    .limit(1)
-    .maybeSingle();
-
-  if (fetchError || !otpRow) {
-    return jsonResponse({ ok: false, error: 'No active OTP found. Please resend a new code.' }, 400);
-  }
-
-  if (new Date(otpRow.expires_at).getTime() < Date.now()) {
-    return jsonResponse({ ok: false, error: 'OTP has expired. Please request a new code.' }, 400);
-  }
-
-  if (otpRow.attempts >= MAX_ATTEMPTS) {
-    return jsonResponse({ ok: false, error: 'Too many failed attempts. Please request a new code.' }, 429);
-  }
-
   const expectedHash = await sha256Hex(`${normalizedPhone}:${code}`);
-  if (expectedHash !== otpRow.code_hash) {
-    await adminClient
-      .from('sms_otp_codes')
-      .update({ attempts: otpRow.attempts + 1 })
-      .eq('id', otpRow.id);
-    return jsonResponse({ ok: false, error: 'Invalid OTP code. Please try again.' }, 400);
+  const { data: rpcData, error: rpcError } = await adminClient.rpc('verify_sms_otp', {
+    p_phone: normalizedPhone,
+    p_code_hash: expectedHash,
+    p_max_attempts: MAX_ATTEMPTS,
+  });
+
+  if (rpcError) {
+    return jsonResponse({ ok: false, error: `OTP verification error: ${rpcError.message}` }, 500);
   }
 
-  await adminClient
-    .from('sms_otp_codes')
-    .update({ verified_at: new Date().toISOString() })
-    .eq('id', otpRow.id);
+  if (!rpcData?.ok) {
+    return jsonResponse(
+      { ok: false, error: String(rpcData?.error ?? 'Invalid OTP code.') },
+      Number(rpcData?.status ?? 400),
+    );
+  }
 
-  return jsonResponse({ ok: true, verified: true, phone_number: normalizedPhone }, 200);
+  const verificationToken = await signVerificationToken(normalizedPhone, serviceRoleKey);
+  return jsonResponse(
+    {
+      ok: true,
+      verified: true,
+      phone_number: normalizedPhone,
+      verification_token: verificationToken,
+    },
+    200,
+  );
 });

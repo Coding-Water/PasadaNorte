@@ -22,11 +22,11 @@ class SchedulePasaDeliverSheet extends StatefulWidget {
 
 class _SchedulePasaDeliverSheetState extends State<SchedulePasaDeliverSheet> {
   final _formKey = GlobalKey<FormState>();
-  final _recipientNameCtrl = TextEditingController(text: 'Maria Santos');
-  final _recipientPhoneCtrl = TextEditingController(text: '0917 555 4321');
-  final _packageDescCtrl = TextEditingController(text: 'Public Market Groceries & Documents');
-  final _pickupCtrl = TextEditingController(text: 'Laoag Public Market');
-  final _dropoffCtrl = TextEditingController(text: 'Fonacier Street, Brgy. 17');
+  final _recipientNameCtrl = TextEditingController();
+  final _recipientPhoneCtrl = TextEditingController();
+  final _packageDescCtrl = TextEditingController();
+  final _pickupCtrl = TextEditingController();
+  final _dropoffCtrl = TextEditingController();
 
   DateTime _selectedDate = DateTime.now().add(const Duration(hours: 3));
   TimeOfDay _selectedTime = const TimeOfDay(hour: 14, minute: 30);
@@ -83,9 +83,9 @@ class _SchedulePasaDeliverSheetState extends State<SchedulePasaDeliverSheet> {
       vehicleSubtitle: 'Scheduled Package Errand',
       pickupLocation: _pickupCtrl.text.trim(),
       dropoffLocation: _dropoffCtrl.text.trim(),
-      tripFare: 45.00,
+      tripFare: 25.00,
       discount: 0.00,
-      driverTip: 10.00,
+      driverTip: 0.00,
       paymentMethod: 'Cash upon Delivery',
       transactionId: 'TRX${DateTime.now().millisecondsSinceEpoch.toString().substring(4)}',
       bookingId: 'BKG${DateTime.now().millisecondsSinceEpoch.toString().substring(7)}',
@@ -99,10 +99,16 @@ class _SchedulePasaDeliverSheetState extends State<SchedulePasaDeliverSheet> {
     );
 
     ActivityRepository.addTrip(newTrip);
+    final messenger = ScaffoldMessenger.of(context);
     Navigator.pop(context);
     widget.onScheduled();
-
-      }
+    messenger.showSnackBar(
+      const SnackBar(
+        content: Text('PasaDeliver reminder saved. Final fare is computed on dispatch.'),
+        backgroundColor: AppTheme.accentEmerald,
+      ),
+    );
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -144,7 +150,7 @@ class _SchedulePasaDeliverSheetState extends State<SchedulePasaDeliverSheet> {
                       ),
                       child: const Icon(
                         Icons.local_shipping_rounded,
-                        color: Color(0xFFD97706),
+                        color: Color(0xFFB45309),
                         size: 22,
                       ),
                     ),
@@ -162,8 +168,8 @@ class _SchedulePasaDeliverSheetState extends State<SchedulePasaDeliverSheet> {
                             ),
                           ),
                           Text(
-                            'On-demand parcel & errand booking across Laoag',
-                            style: TextStyle(fontSize: 11.5, color: Colors.grey),
+                            'Local reminder — final Ord. 2023-005 fare computed on dispatch',
+                            style: TextStyle(fontSize: 12, color: AppTheme.textMuted),
                           ),
                         ],
                       ),
@@ -177,10 +183,11 @@ class _SchedulePasaDeliverSheetState extends State<SchedulePasaDeliverSheet> {
                   controller: _pickupCtrl,
                   decoration: InputDecoration(
                     labelText: 'Pickup Location',
+                    hintText: 'e.g. Laoag Public Market',
                     prefixIcon: const Icon(Icons.storefront_rounded, color: AppTheme.accentEmerald, size: 20),
                     border: OutlineInputBorder(borderRadius: BorderRadius.circular(14)),
                   ),
-                  validator: (v) => v == null || v.isEmpty ? 'Required' : null,
+                  validator: (v) => v == null || v.trim().isEmpty ? 'Required' : null,
                 ),
                 const SizedBox(height: 12),
 
@@ -189,10 +196,11 @@ class _SchedulePasaDeliverSheetState extends State<SchedulePasaDeliverSheet> {
                   controller: _dropoffCtrl,
                   decoration: InputDecoration(
                     labelText: 'Delivery Destination',
-                    prefixIcon: const Icon(Icons.location_on_rounded, color: Color(0xFFEF4444), size: 20),
+                    hintText: 'e.g. Brgy. 17, Laoag City',
+                    prefixIcon: const Icon(Icons.location_on_rounded, color: AppTheme.cancelRed, size: 20),
                     border: OutlineInputBorder(borderRadius: BorderRadius.circular(14)),
                   ),
-                  validator: (v) => v == null || v.isEmpty ? 'Required' : null,
+                  validator: (v) => v == null || v.trim().isEmpty ? 'Required' : null,
                 ),
                 const SizedBox(height: 12),
 
@@ -201,10 +209,11 @@ class _SchedulePasaDeliverSheetState extends State<SchedulePasaDeliverSheet> {
                   controller: _packageDescCtrl,
                   decoration: InputDecoration(
                     labelText: 'Parcel / Errand Description',
+                    hintText: 'e.g. Groceries or documents',
                     prefixIcon: const Icon(Icons.inventory_2_outlined, color: AppTheme.primarySlate, size: 20),
                     border: OutlineInputBorder(borderRadius: BorderRadius.circular(14)),
                   ),
-                  validator: (v) => v == null || v.isEmpty ? 'Required' : null,
+                  validator: (v) => v == null || v.trim().isEmpty ? 'Required' : null,
                 ),
                 const SizedBox(height: 12),
 
@@ -216,17 +225,21 @@ class _SchedulePasaDeliverSheetState extends State<SchedulePasaDeliverSheet> {
                         controller: _recipientNameCtrl,
                         decoration: InputDecoration(
                           labelText: 'Recipient Name',
+                          hintText: 'Full name',
                           prefixIcon: const Icon(Icons.person_outline_rounded, size: 20),
                           border: OutlineInputBorder(borderRadius: BorderRadius.circular(14)),
                         ),
+                        validator: (v) => v == null || v.trim().isEmpty ? 'Required' : null,
                       ),
                     ),
                     const SizedBox(width: 10),
                     Expanded(
                       child: TextFormField(
                         controller: _recipientPhoneCtrl,
+                        keyboardType: TextInputType.phone,
                         decoration: InputDecoration(
                           labelText: 'Mobile No.',
+                          hintText: '09XX XXX XXXX',
                           prefixIcon: const Icon(Icons.phone_outlined, size: 20),
                           border: OutlineInputBorder(borderRadius: BorderRadius.circular(14)),
                         ),

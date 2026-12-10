@@ -153,7 +153,13 @@ class _UserDetailsInputScreenState extends State<UserDetailsInputScreen> {
       }
     } catch (_) {
       if (mounted) {
-              }
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text('Could not open photo picker. Please check permissions.'),
+            backgroundColor: AppTheme.cancelRed,
+          ),
+        );
+      }
     }
   }
 
@@ -377,7 +383,7 @@ class _UserDetailsInputScreenState extends State<UserDetailsInputScreen> {
   }) {
     return InputDecoration(
       hintText: hintText,
-      hintStyle: TextStyle(color: Colors.grey.shade400, fontSize: 14, fontWeight: FontWeight.w400),
+      hintStyle: const TextStyle(color: AppTheme.textMuted, fontSize: 14, fontWeight: FontWeight.w400),
       prefixIcon: prefixIcon,
       suffixIcon: suffixIcon,
       filled: true,
@@ -425,11 +431,11 @@ class _UserDetailsInputScreenState extends State<UserDetailsInputScreen> {
           ),
           if (!isRequired) ...[
             const SizedBox(width: 4),
-            Text(
+            const Text(
               '(Optional)',
               style: TextStyle(
-                fontSize: 11.5,
-                color: Colors.grey.shade500,
+                fontSize: 12,
+                color: AppTheme.textMuted,
                 fontWeight: FontWeight.w500,
               ),
             ),
@@ -537,6 +543,7 @@ class _UserDetailsInputScreenState extends State<UserDetailsInputScreen> {
         elevation: 0,
         centerTitle: false,
         leading: IconButton(
+          tooltip: 'Back',
           icon: const Icon(Icons.arrow_back_ios_new_rounded, color: AppTheme.primarySlate, size: 20),
           onPressed: () => Navigator.pop(context),
         ),
@@ -696,9 +703,9 @@ class _UserDetailsInputScreenState extends State<UserDetailsInputScreen> {
                         isExpanded: true,
                         icon: Icon(Icons.keyboard_arrow_down_rounded, color: Colors.grey.shade600),
                         decoration: _fieldDecoration(hintText: 'Gender'),
-                        hint: Text(
+                        hint: const Text(
                           'Gender',
-                          style: TextStyle(color: Colors.grey.shade400, fontSize: 14),
+                          style: TextStyle(color: AppTheme.textMuted, fontSize: 14),
                         ),
                         items: _genderOptions
                             .map(

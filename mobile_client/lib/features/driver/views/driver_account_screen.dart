@@ -152,7 +152,7 @@ class _DriverAccountScreenState extends State<DriverAccountScreen> {
                     child: ElevatedButton(
                       onPressed: () => Navigator.pop(ctx, true),
                       style: ElevatedButton.styleFrom(
-                        backgroundColor: AppTheme.accentEmerald,
+                        backgroundColor: AppTheme.cancelRed,
                         foregroundColor: Colors.white,
                         elevation: 0,
                         shape: RoundedRectangleBorder(
@@ -471,7 +471,7 @@ class _DriverAccountScreenState extends State<DriverAccountScreen> {
                                   );
                                   if (photo != null) {
                                     setSheetState(() {
-                                      attachedFiles[label] = photo.name;
+                                      attachedFiles[label] = photo.path;
                                     });
                                   }
                                 } catch (_) {}
@@ -489,7 +489,7 @@ class _DriverAccountScreenState extends State<DriverAccountScreen> {
                                   );
                                   if (photo != null) {
                                     setSheetState(() {
-                                      attachedFiles[label] = photo.name;
+                                      attachedFiles[label] = photo.path;
                                     });
                                   }
                                 } catch (_) {}
@@ -507,7 +507,7 @@ class _DriverAccountScreenState extends State<DriverAccountScreen> {
                                   );
                                   if (picked.isNotEmpty) {
                                     setSheetState(() {
-                                      attachedFiles[label] = picked.first.name;
+                                      attachedFiles[label] = picked.first.path ?? picked.first.name;
                                     });
                                   }
                                 } catch (_) {}

@@ -21,6 +21,7 @@ class PrivacyPolicyScreen extends StatelessWidget {
         elevation: 0,
         centerTitle: false,
         leading: IconButton(
+          tooltip: 'Back',
           icon: const Icon(Icons.arrow_back_ios_new_rounded, color: AppTheme.primarySlate, size: 20),
           onPressed: () => Navigator.pop(context),
         ),
@@ -73,14 +74,14 @@ class PrivacyPolicyScreen extends StatelessWidget {
                   ),
                   _buildBullet(
                     'Payment & Transaction Records:',
-                    'We record trip receipts, fare breakdowns, and cash or e-wallet (GCash / Maya QR Ph) settlement statuses.',
+                    'We record upfront trip receipts, Laoag City Ordinance 2023-005 fare breakdowns, and direct cash settlement statuses.',
                   ),
                   const SizedBox(height: 16),
 
                   _buildSectionTitle('2. How We Use Your Information'),
                   _buildBullet(
                     'Service Delivery & Dispatch:',
-                    'To match passengers with verified Laoag City TODA tricycle drivers, compute fixed City Ordinance fares, and provide Pa-Deliver tracking.',
+                    'To match passengers with verified Laoag City TODA tricycle drivers, compute fixed City Ordinance fares, and provide PasaDeliver tracking.',
                   ),
                   _buildBullet(
                     'Safety & Fraud Prevention:',

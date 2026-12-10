@@ -30,6 +30,7 @@ class RoleSelectionScreen extends StatelessWidget {
         elevation: 0,
         centerTitle: false,
         leading: IconButton(
+          tooltip: 'Back',
           icon: const Icon(Icons.arrow_back_ios_new_rounded, color: AppTheme.primarySlate, size: 20),
           onPressed: () => Navigator.pop(context),
         ),
@@ -86,7 +87,7 @@ class RoleSelectionScreen extends StatelessWidget {
                   Expanded(
                     child: _buildRoleButton(
                       label: 'Passenger',
-                      icon: Icons.person_rounded,
+                      icon: Icons.hail_rounded,
                       onTap: () {
                         Navigator.push(
                           context,
@@ -101,7 +102,7 @@ class RoleSelectionScreen extends StatelessWidget {
                   Expanded(
                     child: _buildRoleButton(
                       label: 'Driver',
-                      icon: Icons.person_rounded,
+                      icon: Icons.electric_rickshaw_rounded,
                       onTap: () {
                         Navigator.push(
                           context,

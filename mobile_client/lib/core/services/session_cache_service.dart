@@ -1,5 +1,6 @@
 import 'package:flutter/foundation.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'supabase_service.dart';
 
 class CachedSession {
   final String phoneNumber;
@@ -40,10 +41,12 @@ class SessionCacheService {
     try {
       final prefs = await SharedPreferences.getInstance();
       await prefs.setString(_kPhone, phoneNumber);
+      SupabaseService.setActiveUserPhone(phoneNumber);
       await prefs.setString(_kFullName, fullName);
       await prefs.setString(_kRole, 'driver');
       await prefs.setBool(_kPendingReview, isPendingReview);
       await prefs.remove(_kIdType);
+      SupabaseService.activeSessionPhone = phoneNumber;
     } catch (e) {
       debugPrint('SessionCacheService.saveDriverSession error: $e');
     }
@@ -58,6 +61,7 @@ class SessionCacheService {
     try {
       final prefs = await SharedPreferences.getInstance();
       await prefs.setString(_kPhone, phoneNumber);
+      SupabaseService.setActiveUserPhone(phoneNumber);
       await prefs.setString(_kFullName, fullName);
       await prefs.setString(_kRole, 'rider');
       await prefs.setBool(_kPendingReview, isPendingReview);
@@ -66,6 +70,7 @@ class SessionCacheService {
       } else {
         await prefs.remove(_kIdType);
       }
+      SupabaseService.activeSessionPhone = phoneNumber;
     } catch (e) {
       debugPrint('SessionCacheService.saveRiderSession error: $e');
     }
@@ -82,6 +87,8 @@ class SessionCacheService {
       final fullName = prefs.getString(_kFullName) ?? 'Laoag User';
       final isPendingReview = prefs.getBool(_kPendingReview) ?? false;
       final idType = prefs.getString(_kIdType);
+      SupabaseService.setActiveUserPhone(phone);
+      SupabaseService.activeSessionPhone = phone;
       return CachedSession(
         phoneNumber: phone,
         fullName: fullName,
@@ -112,6 +119,7 @@ class SessionCacheService {
       await prefs.setString(_kGender, gender);
       await prefs.setString(_kDob, dob);
       await prefs.setString(_kPhone, phoneNumber);
+      SupabaseService.setActiveUserPhone(phoneNumber);
       if (photoPath != null && photoPath.isNotEmpty) {
         await prefs.setString(_kPhotoPath, photoPath);
       }
@@ -145,6 +153,7 @@ class SessionCacheService {
   }
 
   static Future<void> clearSession() async {
+    SupabaseService.setActiveUserPhone(null);
     try {
       final prefs = await SharedPreferences.getInstance();
       await prefs.remove(_kPhone);
@@ -152,6 +161,13 @@ class SessionCacheService {
       await prefs.remove(_kRole);
       await prefs.remove(_kPendingReview);
       await prefs.remove(_kIdType);
+      await prefs.remove(_kLastName);
+      await prefs.remove(_kFirstName);
+      await prefs.remove(_kMiddleName);
+      await prefs.remove(_kGender);
+      await prefs.remove(_kDob);
+      await prefs.remove(_kPhotoPath);
+      SupabaseService.activeSessionPhone = null;
     } catch (e) {
       debugPrint('SessionCacheService.clearSession error: $e');
     }

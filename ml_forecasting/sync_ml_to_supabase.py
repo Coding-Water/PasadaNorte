@@ -11,6 +11,7 @@ import json
 import math
 import os
 import re
+import urllib.parse
 import urllib.request
 from collections import defaultdict
 from datetime import datetime, timedelta, timezone
@@ -18,16 +19,16 @@ from datetime import datetime, timedelta, timezone
 PH_TZ = timezone(timedelta(hours=8))
 
 ZONES = [
-    ("Z01", "Public Market & Commercial Complex", ["market", "public market", "commercial"]),
-    ("Z02", "MMSU CIT / CTE P. Gomez Campus", ["mmsu", "cit", "cte", "p. gomez", "gomez"]),
-    ("Z03", "Laoag Sinking Bell Tower & Plaza", ["bell tower", "plaza", "aurora", "gilbert"]),
-    ("Z04", "Laoag City General Hospital (LCGH)", ["lcgh", "general hospital"]),
-    ("Z05", "Gov. Roque B. Ablan Sr. Memorial Hospital", ["roque", "ablan", "memorial hospital"]),
-    ("Z06", "Provincial Capitol & Aurora Park", ["capitol", "provincial"]),
-    ("Z07", "Northwestern University (NWU Corridor)", ["northwestern", "nwu"]),
-    ("Z08", "Robinsons Place / San Nicolas Boundary", ["robinsons", "san nicolas"]),
-    ("Z09", "Gilbert Bridge North Approach", ["gilbert bridge", "bridge"]),
-    ("Z10", "Laoag International Airport / Gabu", ["airport", "gabu"]),
+    ("Z01", "Public Market & Commercial Complex", ["market", "public market", "commercial"], 18.1960, 120.5936, 400.0),
+    ("Z02", "MMSU CIT / CTE P. Gomez Campus", ["mmsu", "cit", "cte", "p. gomez", "gomez"], 18.1945, 120.5880, 400.0),
+    ("Z03", "Laoag Sinking Bell Tower & Plaza", ["bell tower", "plaza", "aurora", "gilbert"], 18.1977, 120.5934, 350.0),
+    ("Z04", "Laoag City General Hospital (LCGH)", ["lcgh", "general hospital"], 18.1986, 120.6020, 400.0),
+    ("Z05", "Gov. Roque B. Ablan Sr. Memorial Hospital", ["roque", "ablan", "memorial hospital"], 18.1989, 120.5973, 400.0),
+    ("Z06", "Provincial Capitol & Aurora Park", ["capitol", "provincial"], 18.1979, 120.5924, 350.0),
+    ("Z07", "Northwestern University (NWU Corridor)", ["northwestern", "nwu"], 18.1944, 120.5831, 450.0),
+    ("Z08", "Robinsons Place / San Nicolas Boundary", ["robinsons", "san nicolas"], 18.1872, 120.5924, 500.0),
+    ("Z09", "Gilbert Bridge North Approach", ["gilbert bridge", "bridge"], 18.1931, 120.5931, 350.0),
+    ("Z10", "Laoag International Airport / Gabu", ["airport", "gabu"], 18.1781, 120.5315, 700.0),
 ]
 
 
@@ -96,7 +97,7 @@ def fetch_active_zones(
             return parsed
     except Exception as exc:
         print(f"[zones] Using default 10 zones ({exc})")
-    return [(code, name, kws, None, None, 350.0) for code, name, kws in ZONES]
+    return list(ZONES)
 
 
 def _matches_whole_word(text: str, needle: str) -> bool:
@@ -112,17 +113,20 @@ def map_destination_to_zone(
     if dropoff_lat is not None and dropoff_lng is not None:
         best_code = None
         best_dist = float("inf")
+        any_geo_zone = False
         for z in zones:
             code, _, _, z_lat, z_lng, z_radius = (
                 z if len(z) == 6 else (z[0], z[1], z[2], None, None, 350.0)
             )
             if z_lat is None or z_lng is None:
                 continue
+            any_geo_zone = True
             dist = _haversine_meters(dropoff_lat, dropoff_lng, z_lat, z_lng)
             if dist <= z_radius and dist < best_dist:
                 best_dist = dist
                 best_code = code
-        return best_code
+        if any_geo_zone:
+            return best_code
 
     text = (dropoff_text or "").lower().strip()
     if not text:
@@ -141,22 +145,34 @@ def fetch_live_trips(
     service_key: str,
     zones: list[tuple],
 ) -> tuple[dict[str, int], list[tuple[str, datetime]], int]:
-    """Fetch completed_trips from Supabase and return last-1h counts, parsed trips, and total count."""
+    """Fetch rolling 60-day completed_trips with Range pagination; raises on DB read failure."""
+    now_utc = datetime.now(timezone.utc)
+    window_start = (now_utc - timedelta(days=60)).isoformat()
     endpoint = (
         f"{supabase_url.rstrip('/')}/rest/v1/completed_trips"
-        "?select=dropoff_location,dropoff_lat,dropoff_lng,completed_at&order=completed_at.desc&limit=5000"
+        f"?select=dropoff_location,dropoff_lat,dropoff_lng,completed_at"
+        f"&completed_at=gte.{urllib.parse.quote(window_start, safe='')}"
+        f"&order=completed_at.desc"
     )
-    headers = {
-        "apikey": service_key,
-        "Authorization": f"Bearer {service_key}",
-    }
-    try:
-        rows = http_json(endpoint, headers=headers) or []
-    except Exception as exc:
-        print(f"[supabase] Could not read completed_trips ({exc}); assuming 0 live trips.")
-        return {z[0]: 0 for z in zones}, [], 0
+    rows: list[dict] = []
+    page_size = 1000
+    max_pages = 20
+    for page in range(max_pages):
+        start = page * page_size
+        end = start + page_size - 1
+        headers = {
+            "apikey": service_key,
+            "Authorization": f"Bearer {service_key}",
+            "Range-Unit": "items",
+            "Range": f"{start}-{end}",
+        }
+        batch = http_json(endpoint, headers=headers) or []
+        if not isinstance(batch, list) or not batch:
+            break
+        rows.extend(batch)
+        if len(batch) < page_size:
+            break
 
-    now_utc = datetime.now(timezone.utc)
     cutoff = now_utc - timedelta(hours=1)
     live_1h = {z[0]: 0 for z in zones}
     parsed_trips: list[tuple[str, datetime]] = []
@@ -248,8 +264,8 @@ def train_evaluate_and_predict_live(
         sq_err = [(yt - yp) ** 2 for yt, yp in zip(y_true, y_pred)]
         naive_err = [abs(yt - yn) for yt, yn in zip(y_true, y_naive)]
         mae_model = sum(abs_err) / n_test
-        mae_naive = max(1e-6, sum(naive_err) / n_test)
-        mase = round(mae_model / mae_naive, 4)
+        naive_sum = sum(naive_err)
+        mase = 0.0 if naive_sum == 0 else round(mae_model / (naive_sum / n_test), 4)
         rmse = round(math.sqrt(sum(sq_err) / n_test), 4)
         wmape = round((sum(abs_err) / max(1e-6, sum(y_true))) * 100.0, 2)
         active_apes = [abs(yt - yp) / yt for yt, yp in zip(y_true, y_pred) if yt >= 1.0]
@@ -334,7 +350,7 @@ def main():
         ],
     )
     print(
-        f"Synced 10 zones for PH hour {hour_ph:02d}:00 "
+        f"Synced {len(active_zones)} zones for PH hour {hour_ph:02d}:00 "
         f"(temp={temp_c}C, rain={rain_mm}mm, live_trips_total={total_live_trips})."
     )
 

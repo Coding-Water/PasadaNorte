@@ -156,7 +156,7 @@ class _PassengerAccountScreenState extends State<PassengerAccountScreen> {
                       child: ElevatedButton(
                         onPressed: () => Navigator.pop(ctx, true),
                         style: ElevatedButton.styleFrom(
-                          backgroundColor: AppTheme.accentEmerald,
+                          backgroundColor: AppTheme.cancelRed,
                           foregroundColor: Colors.white,
                           elevation: 0,
                           shape: RoundedRectangleBorder(
@@ -327,14 +327,18 @@ class _PassengerAccountScreenState extends State<PassengerAccountScreen> {
                   ),
                   _buildDivider(),
                   _buildMenuItem(
-                    icon: Icons.credit_card_outlined,
-                    title: 'Payment Methods',
-                    onTap: () => Navigator.push(
-                      context,
-                      MaterialPageRoute(
-                        builder: (_) => const _PaymentMethodsScreen(),
-                      ),
-                    ),
+                    icon: Icons.payments_outlined,
+                    title: 'Payment: Cash Only (Direct to Driver)',
+                    onTap: () {
+                      ScaffoldMessenger.of(context).showSnackBar(
+                        const SnackBar(
+                          content: Text(
+                            'During the Laoag pilot, all rides and PasaDeliver orders are settled in Cash directly with your driver.',
+                          ),
+                          backgroundColor: AppTheme.accentEmerald,
+                        ),
+                      );
+                    },
                   ),
                   _buildDivider(),
                   _buildMenuItem(
