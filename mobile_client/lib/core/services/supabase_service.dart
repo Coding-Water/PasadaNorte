@@ -627,6 +627,10 @@ class SupabaseService {
     required double heading,
     required String stage,
     bool? isMocked,
+    String? driverName,
+    String? passengerName,
+    String? pickupName,
+    String? dropoffName,
   }) async {
     // Velocity Sanity Check (Pillar 5): Reject impossible speed jumps / teleportation (> 80 km/h)
     final isPhysicallyPlausible = LocationService.validateGpsVelocitySanity(
@@ -650,6 +654,10 @@ class SupabaseService {
             'p_heading': heading,
             'p_stage': stage,
             'p_is_mocked': isMocked ?? false,
+            if (driverName != null) 'p_driver_name': driverName,
+            if (passengerName != null) 'p_passenger_name': passengerName,
+            if (pickupName != null) 'p_pickup_name': pickupName,
+            if (dropoffName != null) 'p_dropoff_name': dropoffName,
           },
         );
         return ok == true;

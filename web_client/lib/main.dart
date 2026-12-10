@@ -595,7 +595,9 @@ class _WebAdminDashboardState extends State<WebAdminDashboard> {
 
   // Live Emergency SOS Sentinel State (Real-Time Driver Distress Beacons)
   final List<Map<String, dynamic>> _sosAlerts = [];
+  final List<Map<String, dynamic>> _liveDriverTelemetry = [];
   StreamSubscription? _sosSubscription;
+  StreamSubscription? _telemetrySubscription;
   StreamSubscription? _driverAppSubscription;
   RealtimeChannel? _dispatchChannel;
   Timer? _graceCountdownTimer;
@@ -622,6 +624,7 @@ class _WebAdminDashboardState extends State<WebAdminDashboard> {
       (_) => _checkSmsGateStatus(),
     );
     _listenToSosAlerts();
+    _listenToDriverTelemetry();
     _listenToDriverApplications();
     _listenToRealtimeDispatchChannel();
     _driverPresenceRefreshTimer = Timer.periodic(
@@ -881,6 +884,7 @@ class _WebAdminDashboardState extends State<WebAdminDashboard> {
   @override
   void dispose() {
     _sosSubscription?.cancel();
+    _telemetrySubscription?.cancel();
     _driverAppSubscription?.cancel();
     _dispatchChannel?.unsubscribe();
     _graceCountdownTimer?.cancel();
@@ -1109,6 +1113,36 @@ class _WebAdminDashboardState extends State<WebAdminDashboard> {
         }
       });
     } catch (_) {}
+  }
+
+  void _listenToDriverTelemetry() {
+    try {
+      _telemetrySubscription = Supabase.instance.client
+          .from('driver_telemetry')
+          .stream(primaryKey: ['ride_id'])
+          .order('updated_at', ascending: false)
+          .listen((data) {
+        if (!mounted) return;
+        setState(() {
+          _liveDriverTelemetry
+            ..clear()
+            ..addAll(data.map((e) => Map<String, dynamic>.from(e)));
+        });
+      });
+    } catch (_) {}
+  }
+
+  List<Map<String, dynamic>> get _activeOnRoadDispatches {
+    final cutoff = DateTime.now().subtract(const Duration(minutes: 15));
+    return _liveDriverTelemetry.where((row) {
+      final stage = (row['stage'] ?? '').toString();
+      if (stage == 'tripCompleted') return false;
+      final updatedRaw = row['updated_at']?.toString();
+      if (updatedRaw == null || updatedRaw.isEmpty) return false;
+      final dt = DateTime.tryParse(updatedRaw);
+      if (dt == null) return false;
+      return dt.toLocal().isAfter(cutoff);
+    }).toList();
   }
 
   void _resolveSosAlert(Map<String, dynamic> alert) {
@@ -2118,6 +2152,22 @@ class _WebAdminDashboardState extends State<WebAdminDashboard> {
                     'resolved_at': item['resolved_at'],
                     'contact': item['contact'] ?? '',
                   }));
+          });
+        }
+      } catch (_) {}
+
+      // Sync Live On-Road Driver Telemetry
+      try {
+        final telemetryRows = await Supabase.instance.client
+            .from('driver_telemetry')
+            .select()
+            .order('updated_at', ascending: false)
+            .limit(50);
+        if (mounted) {
+          setState(() {
+            _liveDriverTelemetry
+              ..clear()
+              ..addAll(telemetryRows.map((e) => Map<String, dynamic>.from(e)));
           });
         }
       } catch (_) {}

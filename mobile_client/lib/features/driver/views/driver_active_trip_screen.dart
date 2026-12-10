@@ -227,15 +227,24 @@ class _DriverActiveTripScreenState extends State<DriverActiveTripScreen>
     _buildStageRoute();
     _startRealGpsTracking();
 
-    // Broadcast real GPS telemetry every 4 seconds to Supabase
-    _telemetryTimer = Timer.periodic(const Duration(seconds: 4), (_) {
+    // Broadcast real GPS telemetry immediately & every 4 seconds to Supabase
+    void pushTelemetry() {
       SupabaseService.broadcastDriverTelemetry(
         rideId: widget.rideId ?? 'ACTIVE_RIDE_${widget.driverName.hashCode.abs()}',
         latitude: _currentDriverLocation.latitude,
         longitude: _currentDriverLocation.longitude,
         heading: _currentHeading,
         stage: _currentStage.name,
+        driverName: widget.driverName,
+        passengerName: widget.passengerName,
+        pickupName: widget.pickupPoint.name,
+        dropoffName: widget.dropoffPoint.name,
       );
+    }
+
+    pushTelemetry();
+    _telemetryTimer = Timer.periodic(const Duration(seconds: 4), (_) {
+      pushTelemetry();
     });
 
     // Real connectivity check every 6s so data drops in transit show a non-blocking banner

@@ -3279,6 +3279,7 @@ extension _ApplicationsSection on _WebAdminDashboardState {
   // ===========================================================================
   Widget _buildLiveMonitoringView() {
     final activeAlerts = _sosAlerts.where((a) => a['status'] == 'ACTIVE_DISPATCHED').toList();
+    final activeDispatches = _activeOnRoadDispatches;
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -3370,8 +3371,20 @@ extension _ApplicationsSection on _WebAdminDashboardState {
                       ],
                     ),
                     const SizedBox(height: 8),
-                    Text('${_driverDirectory.length} Units', style: const TextStyle(fontSize: 28, fontWeight: FontWeight.w900, color: Color(0xFF0F172A))),
-                    const Text('Approved & active in Laoag City', style: TextStyle(fontSize: 11.5, color: Colors.grey)),
+                    Text(
+                      '${activeDispatches.length} On Dispatch',
+                      style: TextStyle(
+                        fontSize: 28,
+                        fontWeight: FontWeight.w900,
+                        color: activeDispatches.isNotEmpty
+                            ? WebTheme.brandEmerald
+                            : const Color(0xFF0F172A),
+                      ),
+                    ),
+                    Text(
+                      '${_driverDirectory.length} approved fleet units in Laoag City',
+                      style: const TextStyle(fontSize: 11.5, color: Colors.grey),
+                    ),
                   ],
                 ),
               ),
@@ -3403,6 +3416,190 @@ extension _ApplicationsSection on _WebAdminDashboardState {
               ),
             ),
           ],
+        ),
+        const SizedBox(height: 20),
+
+        // Live On-Road Active Dispatches (Driver + Passenger Telemetry)
+        Container(
+          width: double.infinity,
+          decoration: BoxDecoration(
+            color: Colors.white,
+            borderRadius: BorderRadius.circular(16),
+            border: Border.all(color: Colors.grey.shade200),
+          ),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Padding(
+                padding: const EdgeInsets.all(18),
+                child: Row(
+                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                  children: [
+                    const Row(
+                      children: [
+                        Icon(Icons.directions_car_filled_rounded, color: WebTheme.brandEmerald, size: 22),
+                        SizedBox(width: 10),
+                        Text('Active On-Road Dispatches (Live Driver & Passenger Telemetry)', style: TextStyle(fontSize: 15, fontWeight: FontWeight.w800)),
+                      ],
+                    ),
+                    Container(
+                      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                      decoration: BoxDecoration(
+                        color: activeDispatches.isNotEmpty ? const Color(0xFFECFDF5) : const Color(0xFFF1F5F9),
+                        borderRadius: BorderRadius.circular(8),
+                      ),
+                      child: Text(
+                        activeDispatches.isNotEmpty
+                            ? '${activeDispatches.length} ON ROAD LIVE'
+                            : '0 ACTIVE TRIPS',
+                        style: TextStyle(
+                          fontSize: 11,
+                          fontWeight: FontWeight.w800,
+                          color: activeDispatches.isNotEmpty ? WebTheme.brandEmerald : Colors.grey.shade700,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              const Divider(height: 1),
+              if (activeDispatches.isEmpty)
+                const Padding(
+                  padding: EdgeInsets.all(24),
+                  child: Center(
+                    child: Text(
+                      'No drivers are currently on an active dispatch. Live trips appear here automatically when a driver accepts a ride.',
+                      style: TextStyle(color: Colors.grey, fontSize: 13),
+                    ),
+                  ),
+                )
+              else
+                ...activeDispatches.map((trip) {
+                  final stage = (trip['stage'] ?? 'enRouteToPickup').toString();
+                  final (stageLabel, stageColor, stageBg) = switch (stage) {
+                    'inTransitToDropoff' => ('PASSENGER ON BOARD', WebTheme.brandEmerald, const Color(0xFFECFDF5)),
+                    'arrivedAtPickup' => ('ARRIVED AT PICKUP', const Color(0xFF2563EB), const Color(0xFFEFF6FF)),
+                    'returningToPila' => ('RETURNING TO PILA', const Color(0xFF475569), const Color(0xFFF1F5F9)),
+                    _ => ('EN ROUTE TO PICKUP', const Color(0xFFD97706), const Color(0xFFFFFBEB)),
+                  };
+                  final driverName = (trip['driver_name'] ?? 'Active Driver').toString();
+                  final passengerName = (trip['passenger_name'] ?? 'Passenger').toString();
+                  final pickup = (trip['pickup_name'] ?? 'Pickup Point').toString();
+                  final dropoff = (trip['dropoff_name'] ?? 'Dropoff Point').toString();
+                  final rideId = (trip['ride_id'] ?? '').toString();
+                  final lat = (trip['latitude'] as num?)?.toDouble();
+                  final lng = (trip['longitude'] as num?)?.toDouble();
+                  final velocity = (trip['velocity_kmh'] as num?)?.toDouble();
+                  final isMocked = trip['is_mocked'] == true;
+                  final isVelocityAnomalous = trip['velocity_anomalous'] == true;
+                  final updatedDt = DateTime.tryParse((trip['updated_at'] ?? '').toString())?.toLocal();
+                  final ageSeconds = updatedDt != null ? DateTime.now().difference(updatedDt).inSeconds.clamp(0, 9999) : null;
+
+                  return Container(
+                    padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 14),
+                    decoration: BoxDecoration(
+                      border: Border(bottom: BorderSide(color: Colors.grey.shade100)),
+                    ),
+                    child: Row(
+                      crossAxisAlignment: CrossAxisAlignment.center,
+                      children: [
+                        Container(
+                          padding: const EdgeInsets.all(10),
+                          decoration: BoxDecoration(
+                            color: stageBg,
+                            shape: BoxShape.circle,
+                          ),
+                          child: Icon(
+                            stage == 'inTransitToDropoff'
+                                ? Icons.hail_rounded
+                                : Icons.electric_rickshaw_rounded,
+                            color: stageColor,
+                            size: 20,
+                          ),
+                        ),
+                        const SizedBox(width: 14),
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Wrap(
+                                spacing: 8,
+                                runSpacing: 4,
+                                crossAxisAlignment: WrapCrossAlignment.center,
+                                children: [
+                                  Text(
+                                    driverName,
+                                    style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 14),
+                                  ),
+                                  Container(
+                                    padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+                                    decoration: BoxDecoration(
+                                      color: stageBg,
+                                      borderRadius: BorderRadius.circular(6),
+                                    ),
+                                    child: Text(
+                                      stageLabel,
+                                      style: TextStyle(
+                                        color: stageColor,
+                                        fontWeight: FontWeight.w800,
+                                        fontSize: 10.5,
+                                      ),
+                                    ),
+                                  ),
+                                  if (isMocked)
+                                    Container(
+                                      padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
+                                      decoration: BoxDecoration(
+                                        color: const Color(0xFFFEE2E2),
+                                        borderRadius: BorderRadius.circular(6),
+                                      ),
+                                      child: const Text(
+                                        'MOCK GPS',
+                                        style: TextStyle(color: Color(0xFFDC2626), fontWeight: FontWeight.w800, fontSize: 10),
+                                      ),
+                                    ),
+                                  if (isVelocityAnomalous)
+                                    Container(
+                                      padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
+                                      decoration: BoxDecoration(
+                                        color: const Color(0xFFFEF3C7),
+                                        borderRadius: BorderRadius.circular(6),
+                                      ),
+                                      child: const Text(
+                                        'SPEED ANOMALY',
+                                        style: TextStyle(color: Color(0xFFB45309), fontWeight: FontWeight.w800, fontSize: 10),
+                                      ),
+                                    ),
+                                ],
+                              ),
+                              const SizedBox(height: 3),
+                              Text(
+                                'Passenger: $passengerName  •  $pickup → $dropoff',
+                                style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w600, color: Color(0xFF1E293B)),
+                              ),
+                              const SizedBox(height: 2),
+                              Text(
+                                'Ride $rideId${lat != null && lng != null ? '  •  GPS: ${lat.toStringAsFixed(5)}, ${lng.toStringAsFixed(5)}' : ''}${velocity != null ? '  •  ${velocity.toStringAsFixed(1)} km/h' : ''}',
+                                style: TextStyle(fontSize: 11.5, color: Colors.grey.shade600),
+                              ),
+                            ],
+                          ),
+                        ),
+                        if (ageSeconds != null)
+                          Text(
+                            ageSeconds < 60 ? '${ageSeconds}s ago' : '${ageSeconds ~/ 60}m ago',
+                            style: TextStyle(
+                              fontSize: 11.5,
+                              fontWeight: FontWeight.w700,
+                              color: ageSeconds <= 15 ? WebTheme.brandEmerald : Colors.grey.shade600,
+                            ),
+                          ),
+                      ],
+                    ),
+                  );
+                }),
+            ],
+          ),
         ),
         const SizedBox(height: 20),
 
