@@ -8,7 +8,6 @@ import 'package:mobile_client/core/services/toda_queue_service.dart';
 import 'package:mobile_client/core/theme/app_theme.dart';
 import 'package:mobile_client/features/auth/views/otp_verification_screen.dart';
 import 'package:mobile_client/features/auth/views/phone_input_screen.dart';
-import 'package:mobile_client/features/auth/views/role_selection_screen.dart';
 import 'package:mobile_client/features/driver/views/driver_map_duty_screen.dart';
 
 void main() {
@@ -26,8 +25,8 @@ void main() {
       expect(forecasts.every((f) => f.predictedRequestsPerHour == 0), isTrue);
     });
 
-    testWidgets('PhoneInputScreen bypasses SMS OTP when kEnableSmsOtp is false', (tester) async {
-      expect(kEnableSmsOtp, isFalse);
+    testWidgets('PhoneInputScreen routes to OtpVerificationScreen when kEnableSmsOtp is true', (tester) async {
+      expect(kEnableSmsOtp, isTrue);
 
       await tester.pumpWidget(
         MaterialApp(
@@ -37,11 +36,11 @@ void main() {
       );
 
       await tester.enterText(find.byType(TextFormField), '9171234567');
-      await tester.tap(find.text('Continue'));
-      await tester.pumpAndSettle();
+      await tester.tap(find.byType(ElevatedButton).first);
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 400));
 
-      expect(find.byType(OtpVerificationScreen), findsNothing);
-      expect(find.byType(RoleSelectionScreen), findsOneWidget);
+      expect(find.byType(OtpVerificationScreen), findsOneWidget);
     });
 
     test('broadcastRideRequest propagates ride_id and regular_fare without cross-ride leakage', () async {
